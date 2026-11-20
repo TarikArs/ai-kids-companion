@@ -1,4 +1,6 @@
-# AI Homework Companion
+# Cahio
+
+AI homework companion for primary-school children. Silia is the tutor character inside the app.
 
 A cheerful cartoon version of your child helps with real paper homework on the TV, watching the notebook through a phone and speaking naturally.
 

@@ -63,12 +63,7 @@ const ROLE: Record<DeviceRole, { title: string; icon: string; hint: string }> = 
   camera: { title: 'Caméra', icon: '📷', hint: 'Le téléphone au-dessus du cahier (une seule par famille)' },
 };
 
-type Sheet =
-  | { kind: 'grade' | 'lang' | 'name'; child: Child }
-  | { kind: 'device'; device: Device }
-  | { kind: 'add' }
-  | { kind: 'appLang' }
-  | null;
+type Sheet = { kind: 'grade' | 'lang' | 'name'; child: Child } | { kind: 'device'; device: Device } | { kind: 'add' } | { kind: 'appLang' } | null;
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
 const longDate = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'short' });
@@ -165,7 +160,10 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
   async function setHouseholdFlag(column: 'voice_enabled' | 'solo_mode' | 'solution_enabled', on: boolean) {
     const set = column === 'voice_enabled' ? setVoiceOn : column === 'solo_mode' ? setSoloOn : setSolutionOn;
     set(on);
-    const { error: e } = await supabase.from('households').update({ [column]: on }).eq('id', household.id);
+    const { error: e } = await supabase
+      .from('households')
+      .update({ [column]: on })
+      .eq('id', household.id);
     if (e) {
       set(!on);
       setError(e.message);
@@ -190,7 +188,10 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
 
   async function renameDevice(id: string, name: string) {
     setSheet(null);
-    const { error: e } = await supabase.from('devices').update({ name: name.slice(0, 60) }).eq('id', id);
+    const { error: e } = await supabase
+      .from('devices')
+      .update({ name: name.slice(0, 60) })
+      .eq('id', id);
     if (e) setError(e.message);
     loadDevices();
   }
@@ -232,186 +233,201 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
         onChange={setTab}
       />
       <NotebookPage fill top={20} style={styles.page}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]} keyboardShouldPersistTaps="handled">
-        {tab === 'home' ? (
-          <>
-            <View style={styles.header}>
-              <Polaroid caption={TUTOR_NAME} width={92} tilt={-5} clip={false}>
-                <Avatar mood="idle" />
-              </Polaroid>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.family}>{household.name}</Text>
-                <Text style={styles.hello}>{t(hour >= 17 || hour < 4 ? 'Bonsoir !' : 'Bonjour !')}</Text>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]} keyboardShouldPersistTaps="handled">
+          {tab === 'home' ? (
+            <>
+              <View style={styles.header}>
+                <Polaroid caption={TUTOR_NAME} width={92} tilt={-5} clip={false}>
+                  <Avatar mood="idle" />
+                </Polaroid>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.family}>{household.name}</Text>
+                  <Text style={styles.hello}>{t(hour >= 17 || hour < 4 ? 'Bonsoir !' : 'Bonjour !')}</Text>
+                </View>
               </View>
-            </View>
 
-            {pairCode ? (
-              <View style={[styles.group, styles.codeCard]}>
-                <Text style={styles.codeLabel}>{t(pairCode.role === 'board' ? 'Sur le Tableau, tape ce code' : 'Sur la Caméra, tape ce code')}</Text>
-                <Text style={styles.code} selectable>
-                  {pairCode.code.slice(0, 3)} {pairCode.code.slice(3)}
-                </Text>
-                <Text style={styles.sub}>{t('Valable 10 minutes, une seule fois.')}</Text>
-                <Button
-                  label={t('C’est fait')}
-                  onPress={() => {
-                    setPairCode(null);
-                    loadDevices();
-                  }}
-                />
-              </View>
-            ) : null}
-
-            {/* the one main action */}
-            <Chunky onPress={startHomework} color="yellow" depth={6} radius={20} style={styles.start}>
-              <View style={styles.startIcon}>
-                <Icon name="camera" size={30} color={paper.ink} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.startTitle}>{t('Commencer les devoirs')}</Text>
-                <Text style={styles.startSub}>
-                  {child ? t('Avec {name} · ', { name: child.name }) : ''}
-                  {t(soloOn ? 'ce téléphone fait tout' : 'ce téléphone devient la Caméra')}
-                </Text>
-              </View>
-              <Text style={[styles.chevron, { color: paper.ink }]}>➜</Text>
-            </Chunky>
-
-            {/* Silia is an AI: a help, not the one in charge of the child's learning */}
-            <View style={styles.aiCard}>
-              <Icon name="info" size={20} color={paper.ink} />
-              <Text style={styles.aiText}>{t('{name} est une IA : elle peut mal lire une photo ou se tromper. Vérifie ses corrections : c’est une aide aux devoirs, elle ne remplace ni l’enseignant ni toi.', { name: TUTOR_NAME })}</Text>
-            </View>
-
-            {report ? (
-              <>
-                <HandCaption>{t('DERNIÈRE SÉANCE')}</HandCaption>
-                <View style={[styles.group, styles.pad]}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.rowTitle}>{capital(longDate(report.summary.last_at ?? report.started_at))}</Text>
-                    <Text style={styles.sub}>{report.summary.minutes} min</Text>
-                  </View>
-                  <View style={styles.stats}>
-                    <Stat value={report.summary.right} label={t('justes')} color="#1E8E4E" note={paper.stickyGreen} tilt={-2} />
-                    <Stat value={report.summary.wrong} label={t('à revoir')} color="#D63B30" note={paper.stickyPink} tilt={1.5} />
-                    <Stat value={report.summary.answers} label={t('vérifiées')} color={paper.ink} note={paper.stickyBlue} tilt={-1} />
-                  </View>
-                  <Text style={styles.report} numberOfLines={reportOpen ? undefined : 2}>
-                    {report.summary.parent_text}
+              {pairCode ? (
+                <View style={[styles.group, styles.codeCard]}>
+                  <Text style={styles.codeLabel}>{t(pairCode.role === 'board' ? 'Sur le Tableau, tape ce code' : 'Sur la Caméra, tape ce code')}</Text>
+                  <Text style={styles.code} selectable>
+                    {pairCode.code.slice(0, 3)} {pairCode.code.slice(3)}
                   </Text>
-                  {reportOpen ? <Text style={styles.sub}>{t('Bilan préparé par une IA : il peut contenir des erreurs.')}</Text> : null}
-                  <Pressable accessibilityRole="button" onPress={() => setReportOpen((v) => !v)}>
-                    <Text style={styles.link}>{t(reportOpen ? 'Réduire' : 'Voir le bilan ›')}</Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : null}
-
-            <HandCaption>{t('APPAREILS')}</HandCaption>
-            {devices.length ? (
-              <View style={styles.group}>
-                {devices.map((d, i) => (
-                  <Row
-                    key={d.id}
-                    first={i === 0}
-                    icon={ROLE[d.role].icon}
-                    title={`${t(ROLE[d.role].title)}${deviceLabel(d) ? ` · ${deviceLabel(d)}` : ''}`}
-                    sub={t('relié le {date}', { date: shortDate(d.created_at) })}
-                    onPress={() => setSheet({ kind: 'device', device: d })}
+                  <Text style={styles.sub}>{t('Valable 10 minutes, une seule fois.')}</Text>
+                  <Button
+                    label={t('C’est fait')}
+                    onPress={() => {
+                      setPairCode(null);
+                      loadDevices();
+                    }}
                   />
-                ))}
+                </View>
+              ) : null}
+
+              {/* the one main action */}
+              <Chunky onPress={startHomework} color="yellow" depth={6} radius={20} style={styles.start}>
+                <View style={styles.startIcon}>
+                  <Icon name="camera" size={30} color={paper.ink} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.startTitle}>{t('Commencer les devoirs')}</Text>
+                  <Text style={styles.startSub}>
+                    {child ? t('Avec {name} · ', { name: child.name }) : ''}
+                    {t(soloOn ? 'ce téléphone fait tout' : 'ce téléphone devient la Caméra')}
+                  </Text>
+                </View>
+                <Text style={[styles.chevron, { color: paper.ink }]}>➜</Text>
+              </Chunky>
+
+              {/* Silia is an AI: a help, not the one in charge of the child's learning */}
+              <View style={styles.aiCard}>
+                <Icon name="info" size={20} color={paper.ink} />
+                <Text style={styles.aiText}>
+                  {t(
+                    '{name} est une IA : elle peut mal lire une photo ou se tromper. Vérifie ses corrections : c’est une aide aux devoirs, elle ne remplace ni l’enseignant ni toi.',
+                    { name: TUTOR_NAME },
+                  )}
+                </Text>
               </View>
-            ) : null}
-            <Pressable accessibilityRole="button" onPress={() => setSheet({ kind: 'add' })} disabled={busy} style={styles.addDevice}>
-              <Text style={styles.addDeviceText}>{t(busy ? 'Un instant…' : '＋  Lier un appareil (TV, tablette, téléphone)')}</Text>
-            </Pressable>
-            <ErrorText>{error}</ErrorText>
-          </>
-        ) : (
-          <>
-            <Text style={styles.pageTitle}>{t('Réglages')}</Text>
 
-            {household.children.map((c) => {
-              return (
-                <View key={c.id} style={{ gap: space.sm }}>
-                  <HandCaption>{c.name.toUpperCase()}</HandCaption>
-                  <View style={styles.group}>
-                    <Row first icon="🎒" title={t('Classe')} value={t(GRADES.find((g) => g.value === (c.grade ?? 1))?.label ?? '')} onPress={() => setSheet({ kind: 'grade', child: c })} />
-                    <Row icon="✏️" title={t('Prénom')} value={c.name} onPress={() => setSheet({ kind: 'name', child: c })} />
+              {report ? (
+                <>
+                  <HandCaption>{t('DERNIÈRE SÉANCE')}</HandCaption>
+                  <View style={[styles.group, styles.pad]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.rowTitle}>{capital(longDate(report.summary.last_at ?? report.started_at))}</Text>
+                      <Text style={styles.sub}>{report.summary.minutes} min</Text>
+                    </View>
+                    <View style={styles.stats}>
+                      <Stat value={report.summary.right} label={t('justes')} color="#1E8E4E" note={paper.stickyGreen} tilt={-2} />
+                      <Stat value={report.summary.wrong} label={t('à revoir')} color="#D63B30" note={paper.stickyPink} tilt={1.5} />
+                      <Stat value={report.summary.answers} label={t('vérifiées')} color={paper.ink} note={paper.stickyBlue} tilt={-1} />
+                    </View>
+                    <Text style={styles.report} numberOfLines={reportOpen ? undefined : 2}>
+                      {report.summary.parent_text}
+                    </Text>
+                    {reportOpen ? <Text style={styles.sub}>{t('Bilan préparé par une IA : il peut contenir des erreurs.')}</Text> : null}
+                    <Pressable accessibilityRole="button" onPress={() => setReportOpen((v) => !v)}>
+                      <Text style={styles.link}>{t(reportOpen ? 'Réduire' : 'Voir le bilan ›')}</Text>
+                    </Pressable>
                   </View>
-                </View>
-              );
-            })}
+                </>
+              ) : null}
 
-            {/* one place for what Silia speaks, the app's own language, and whether she speaks aloud */}
-            <HandCaption>{t('Langues et voix')}</HandCaption>
-            <View style={styles.group}>
-              {household.children.map((c, i) => {
-                const lang = LANGUAGES.find((l) => l.value === (c.tutor_language ?? 'auto')) ?? LANGUAGES[0];
+              <HandCaption>{t('APPAREILS')}</HandCaption>
+              {devices.length ? (
+                <View style={styles.group}>
+                  {devices.map((d, i) => (
+                    <Row
+                      key={d.id}
+                      first={i === 0}
+                      icon={ROLE[d.role].icon}
+                      title={`${t(ROLE[d.role].title)}${deviceLabel(d) ? ` · ${deviceLabel(d)}` : ''}`}
+                      sub={t('relié le {date}', { date: shortDate(d.created_at) })}
+                      onPress={() => setSheet({ kind: 'device', device: d })}
+                    />
+                  ))}
+                </View>
+              ) : null}
+              <Pressable accessibilityRole="button" onPress={() => setSheet({ kind: 'add' })} disabled={busy} style={styles.addDevice}>
+                <Text style={styles.addDeviceText}>{t(busy ? 'Un instant…' : '＋  Lier un appareil (TV, tablette, téléphone)')}</Text>
+              </Pressable>
+              <ErrorText>{error}</ErrorText>
+            </>
+          ) : (
+            <>
+              <Text style={styles.pageTitle}>{t('Réglages')}</Text>
+
+              {household.children.map((c) => {
                 return (
-                  <Row
-                    key={c.id}
-                    first={i === 0}
-                    icon="🗣️"
-                    title={household.children.length > 1 ? `${t('Langue de {name}', { name: TUTOR_NAME })} · ${c.name}` : t('Langue de {name}', { name: TUTOR_NAME })}
-                    sub={t(lang.hint)}
-                    value={t(lang.label)}
-                    onPress={() => setSheet({ kind: 'lang', child: c })}
-                  />
+                  <View key={c.id} style={{ gap: space.sm }}>
+                    <HandCaption>{c.name.toUpperCase()}</HandCaption>
+                    <View style={styles.group}>
+                      <Row
+                        first
+                        icon="🎒"
+                        title={t('Classe')}
+                        value={t(GRADES.find((g) => g.value === (c.grade ?? 1))?.label ?? '')}
+                        onPress={() => setSheet({ kind: 'grade', child: c })}
+                      />
+                      <Row icon="✏️" title={t('Prénom')} value={c.name} onPress={() => setSheet({ kind: 'name', child: c })} />
+                    </View>
+                  </View>
                 );
               })}
-              <Row
-                icon="🌐"
-                title={t("Langue de l'app")}
-                sub={t('Boutons et écrans · tous les appareils de la famille')}
-                value={appLangSetting === 'system' ? t('Téléphone') : APP_LANGS.find((l) => l.value === appLangSetting)?.label}
-                onPress={() => setSheet({ kind: 'appLang' })}
-              />
-              <Row
-                icon="🔊"
-                title={t('{name} parle à voix haute', { name: TUTOR_NAME })}
-                sub={t(voiceOn === false ? 'Coupé : elle écrit seulement au Tableau' : 'Activé : les phrases déjà dites sont gratuites')}
-                right={voiceOn === null ? null : <Switch on={voiceOn} onChange={(on) => setHouseholdFlag('voice_enabled', on)} />}
-              />
-            </View>
 
-            <HandCaption>{t('UTILISATION')}</HandCaption>
-            <View style={styles.group}>
-              <Row
-                first
-                icon="📱"
-                title={t('Un seul téléphone')}
-                sub={t('Pas de télé ni de tablette : après la photo, le téléphone devient le Tableau')}
-                right={soloOn === null ? null : <Switch on={soloOn} onChange={(on) => setHouseholdFlag('solo_mode', on)} />}
-              />
-              <Row
-                icon="🔑"
-                title={t('Solution')}
-                sub={t('Un bouton « Solution » sur le Tableau : {name} écrit les bonnes réponses et explique', { name: TUTOR_NAME })}
-                right={solutionOn === null ? null : <Switch on={solutionOn} onChange={(on) => setHouseholdFlag('solution_enabled', on)} />}
-              />
-            </View>
+              {/* one place for what Silia speaks, the app's own language, and whether she speaks aloud */}
+              <HandCaption>{t('Langues et voix')}</HandCaption>
+              <View style={styles.group}>
+                {household.children.map((c, i) => {
+                  const lang = LANGUAGES.find((l) => l.value === (c.tutor_language ?? 'auto')) ?? LANGUAGES[0];
+                  return (
+                    <Row
+                      key={c.id}
+                      first={i === 0}
+                      icon="🗣️"
+                      title={
+                        household.children.length > 1
+                          ? `${t('Langue de {name}', { name: TUTOR_NAME })} · ${c.name}`
+                          : t('Langue de {name}', { name: TUTOR_NAME })
+                      }
+                      sub={t(lang.hint)}
+                      value={t(lang.label)}
+                      onPress={() => setSheet({ kind: 'lang', child: c })}
+                    />
+                  );
+                })}
+                <Row
+                  icon="🌐"
+                  title={t("Langue de l'app")}
+                  sub={t('Boutons et écrans · tous les appareils de la famille')}
+                  value={appLangSetting === 'system' ? t('Téléphone') : APP_LANGS.find((l) => l.value === appLangSetting)?.label}
+                  onPress={() => setSheet({ kind: 'appLang' })}
+                />
+                <Row
+                  icon="🔊"
+                  title={t('{name} parle à voix haute', { name: TUTOR_NAME })}
+                  sub={t(voiceOn === false ? 'Coupé : elle écrit seulement au Tableau' : 'Activé : les phrases déjà dites sont gratuites')}
+                  right={voiceOn === null ? null : <Switch on={voiceOn} onChange={(on) => setHouseholdFlag('voice_enabled', on)} />}
+                />
+              </View>
 
-            <HandCaption>{t('COMPTE')}</HandCaption>
-            <View style={styles.group}>
-              {email ? <Row first icon="✉️" title={email} /> : null}
-              <Row first={!email} title={t('Se déconnecter')} danger onPress={onSignOut} />
-            </View>
-            <View style={styles.group}>
-              <Row first icon="📄" title={t('Conditions d’utilisation')} onPress={() => router.push('/terms')} />
-              <Row icon="🔒" title={t('Politique de confidentialité')} onPress={() => router.push('/privacy')} />
-              <Row
-                icon="🗑️"
-                title={t('Supprimer mon compte')}
-                sub={t('Toutes les données de la famille seront supprimées : enfants, photos, bilans, appareils. C’est définitif.')}
-                danger
-                onPress={deleteAccount}
-              />
-            </View>
-            <ErrorText>{error}</ErrorText>
-          </>
-        )}
-      </ScrollView>
+              <HandCaption>{t('UTILISATION')}</HandCaption>
+              <View style={styles.group}>
+                <Row
+                  first
+                  icon="📱"
+                  title={t('Un seul téléphone')}
+                  sub={t('Pas de télé ni de tablette : après la photo, le téléphone devient le Tableau')}
+                  right={soloOn === null ? null : <Switch on={soloOn} onChange={(on) => setHouseholdFlag('solo_mode', on)} />}
+                />
+                <Row
+                  icon="🔑"
+                  title={t('Solution')}
+                  sub={t('Un bouton « Solution » sur le Tableau : {name} écrit les bonnes réponses et explique', { name: TUTOR_NAME })}
+                  right={solutionOn === null ? null : <Switch on={solutionOn} onChange={(on) => setHouseholdFlag('solution_enabled', on)} />}
+                />
+              </View>
+
+              <HandCaption>{t('COMPTE')}</HandCaption>
+              <View style={styles.group}>
+                {email ? <Row first icon="✉️" title={email} /> : null}
+                <Row first={!email} title={t('Se déconnecter')} danger onPress={onSignOut} />
+              </View>
+              <View style={styles.group}>
+                <Row first icon="📄" title={t('Conditions d’utilisation')} onPress={() => router.push('/terms')} />
+                <Row icon="🔒" title={t('Politique de confidentialité')} onPress={() => router.push('/privacy')} />
+                <Row
+                  icon="🗑️"
+                  title={t('Supprimer mon compte')}
+                  sub={t('Toutes les données de la famille seront supprimées : enfants, photos, bilans, appareils. C’est définitif.')}
+                  danger
+                  onPress={deleteAccount}
+                />
+              </View>
+              <ErrorText>{error}</ErrorText>
+            </>
+          )}
+        </ScrollView>
       </NotebookPage>
 
       <SheetView sheet={sheet} bottom={insets.bottom} onClose={() => setSheet(null)}>
@@ -458,13 +474,15 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
               name={deviceLabel(sheet.device)}
               onSave={(name) => renameDevice(sheet.device.id, name)}
             />
-            <Text style={styles.sub}>{t('Relié le {date}. Retiré, il devra être relié à nouveau avec un code.', { date: shortDate(sheet.device.created_at) })}</Text>
+            <Text style={styles.sub}>
+              {t('Relié le {date}. Retiré, il devra être relié à nouveau avec un code.', { date: shortDate(sheet.device.created_at) })}
+            </Text>
             <Button label={t('Retirer cet appareil')} variant="secondary" onPress={() => revoke(sheet.device.id)} />
           </View>
         ) : sheet?.kind === 'add' ? (
           <View style={{ gap: space.md }}>
             <Text style={styles.sheetTitle}>{t('Lier un appareil')}</Text>
-            <Text style={styles.sub}>{t('Un code s’affiche ici : tape-le sur l’autre appareil, dans l’app Silia.')}</Text>
+            <Text style={styles.sub}>{t('Un code s’affiche ici : tape-le sur l’autre appareil, dans l’app Cahio.')}</Text>
             <View style={styles.group}>
               {(['board', 'camera'] as const).map((role, i) => {
                 const blocked = role === 'camera' && hasCamera;
@@ -485,7 +503,10 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
           <Choices
             title={t("Langue de l'app")}
             hint={t('Boutons et écrans de l’app, sur tous les appareils de la famille. Silia garde sa propre langue.')}
-            options={APP_LANGS.map((l) => ({ value: l.value, label: l.value === 'system' ? `${t(l.label)} · ${APP_LANGS.find((x) => x.value === systemLang())?.label}` : l.label }))}
+            options={APP_LANGS.map((l) => ({
+              value: l.value,
+              label: l.value === 'system' ? `${t(l.label)} · ${APP_LANGS.find((x) => x.value === systemLang())?.label}` : l.label,
+            }))}
             value={appLangSetting}
             onChange={async (lang) => {
               setSheet(null);
@@ -626,7 +647,15 @@ function NameEdit({ name, onSave, title, placeholder }: { name: string; onSave: 
   return (
     <View style={{ gap: space.md }}>
       <Text style={styles.sheetTitle}>{title ?? t('Prénom')}</Text>
-      <TextInput value={value} onChangeText={setValue} autoFocus={!title} maxLength={40} style={styles.input} placeholder={placeholder ?? t('Prénom')} placeholderTextColor={paper.inkFaint} />
+      <TextInput
+        value={value}
+        onChangeText={setValue}
+        autoFocus={!title}
+        maxLength={40}
+        style={styles.input}
+        placeholder={placeholder ?? t('Prénom')}
+        placeholderTextColor={paper.inkFaint}
+      />
       <Button label={t('Enregistrer')} onPress={() => ok && onSave(value.trim())} disabled={!ok} />
     </View>
   );
@@ -641,7 +670,16 @@ const styles = StyleSheet.create({
   hello: { ...font.bold, color: paper.ink, fontSize: 30 },
   pageTitle: { ...font.bold, color: paper.ink, fontSize: 32, marginTop: space.xs },
   start: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 18, paddingHorizontal: 16, marginVertical: space.sm },
-  startIcon: { width: 54, height: 54, borderRadius: 27, borderWidth: 2.5, borderColor: paper.ink, backgroundColor: paper.card, alignItems: 'center', justifyContent: 'center' },
+  startIcon: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 2.5,
+    borderColor: paper.ink,
+    backgroundColor: paper.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   startTitle: { ...font.bold, color: paper.ink, fontSize: 22 },
   startSub: { ...font.medium, color: paper.ink, fontSize: 14 },
   caption: { ...font.hand, color: paper.blueInk, fontSize: 24 },
@@ -651,7 +689,16 @@ const styles = StyleSheet.create({
   rowTitle: { ...font.bold, color: paper.ink, fontSize: 17 },
   sub: { ...font.regular, color: paper.inkSoft, fontSize: 15, lineHeight: 20 },
   stats: { flexDirection: 'row', gap: space.sm, paddingVertical: 4 },
-  stat: { flex: 1, borderWidth: 2, borderColor: paper.ink, borderRadius: 3, borderBottomRightRadius: 12, paddingVertical: 10, alignItems: 'center', ...hardShadow(3) },
+  stat: {
+    flex: 1,
+    borderWidth: 2,
+    borderColor: paper.ink,
+    borderRadius: 3,
+    borderBottomRightRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    ...hardShadow(3),
+  },
   statValue: { ...font.bold, fontSize: 28 },
   statLabel: { ...font.semi, color: paper.ink, fontSize: 13 },
   aiCard: {
@@ -676,9 +723,26 @@ const styles = StyleSheet.create({
   rowValue: { ...font.semi, color: paper.blueInk, fontSize: 16, maxWidth: 150 },
   chevron: { ...font.bold, color: paper.ink, fontSize: 20 },
   sep: { borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#C9D6E3', marginLeft: 58 },
-  addDevice: { height: 54, borderRadius: 12, borderWidth: 2.5, borderStyle: 'dashed', borderColor: paper.ink, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.6)' },
+  addDevice: {
+    height: 54,
+    borderRadius: 12,
+    borderWidth: 2.5,
+    borderStyle: 'dashed',
+    borderColor: paper.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.6)',
+  },
   addDeviceText: { ...font.semi, color: paper.ink, fontSize: 16 },
-  codeCard: { alignItems: 'center', gap: space.sm, padding: space.md, backgroundColor: paper.stickyYellow, borderRadius: 3, borderBottomRightRadius: 18, transform: [{ rotate: '-1deg' }] },
+  codeCard: {
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.md,
+    backgroundColor: paper.stickyYellow,
+    borderRadius: 3,
+    borderBottomRightRadius: 18,
+    transform: [{ rotate: '-1deg' }],
+  },
   codeLabel: { ...font.semi, color: paper.ink, fontSize: 18 },
   code: { ...font.bold, color: paper.ink, fontSize: 54, letterSpacing: 8 },
   backdrop: { flex: 1, backgroundColor: 'rgba(45,49,66,0.45)' },

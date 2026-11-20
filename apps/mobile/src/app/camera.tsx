@@ -17,7 +17,7 @@ import { useStayAwake } from '@/lib/keep-awake';
 import { router } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FocusPressable as Pressable } from '@/components/focus-pressable';
@@ -31,16 +31,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Body, Button, Screen, Title } from '@/components/ui';
 import { exerciseName, loadFocus, requestHelp, sendTyped } from '@/lib/exercise';
 import { log, logError } from '@/lib/log';
-import {
-  base64ToBytes,
-  findOpenSession,
-  newTurn,
-  onEvent,
-  sendEvent,
-  sessionChannel,
-  startSession,
-  type HomeworkSession,
-} from '@/lib/session';
+import { base64ToBytes, findOpenSession, newTurn, onEvent, sendEvent, sessionChannel, startSession, type HomeworkSession } from '@/lib/session';
 import { useAppStore } from '@/lib/store';
 import { functionError, supabase } from '@/lib/supabase';
 import { colors, radius, space } from '@/lib/theme';
@@ -189,6 +180,12 @@ export default function Camera() {
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState('');
   const [sending, setSending] = useState(false);
+  /** Silia is working on a request (from this phone or from the Board): every button that asks her something waits. */
+  const [silia, setSilia] = useState<'free' | 'busy'>('free');
+  /** A help request sent from this phone, until the server took it. */
+  const [asking, setAsking] = useState(false);
+  /** Same, readable outside render: a double tap cannot send two requests. */
+  const lockRef = useRef(false);
   /** Active exercise (synced with the Board: voice, taps on either screen). */
   const [focus, setFocus] = useState<ExerciseFocus | null>(null);
 
@@ -235,15 +232,21 @@ export default function Camera() {
     sessionChannel(session.id).then((ch) => {
       if (cancelled) return;
       channel = ch;
+      // Silia is reading a photo / thinking about an answer (whoever asked): wait for her answer.
+      onEvent(ch, 'tutor.thinking', () => setSilia('busy'));
+      onEvent(ch, 'child.talk.start', () => setSilia('busy'));
+      onEvent(ch, 'snapshot.rejected', () => setSilia('free'));
       onEvent(ch, 'focus.changed', (p) => {
         setFocus(p.focus);
         setChoices([]);
       });
       onEvent(ch, 'tutor.say', (p) => {
+        setSilia('free');
         if (p.text) setStatus(p.text);
       });
       onEvent(ch, 'capture.request', (p) => captureRef.current?.(p.request_id));
       onEvent(ch, 'tutor.ask_exercise', (p) => {
+        setSilia('free');
         setChoices(p.choices);
         setStatus(p.text);
       });
@@ -259,6 +262,13 @@ export default function Camera() {
       if (channel) supabase.removeChannel(channel);
     };
   }, [session, device]);
+
+  // Safety net: no answer within 45 s (lost message, server error): the buttons come back.
+  useEffect(() => {
+    if (silia !== 'busy') return;
+    const timer = setTimeout(() => setSilia('free'), 45_000);
+    return () => clearTimeout(timer);
+  }, [silia]);
 
   // ---------- « Silia, regarde »: the only way a photo is taken ----------
   const capture = useCallback(
@@ -333,7 +343,9 @@ export default function Camera() {
         if (myId !== captureIdRef.current) return; // « Reprendre la photo », or a newer photo took over
         if (fnErr) throw new Error(await functionError(fnErr));
         log('camera', `photo: answered in ${Date.now() - t0} ms`, data);
-        setDetails(`${Math.round(bytes / 1000)} Ko · ${((Date.now() - t0) / 1000).toFixed(1)} s · lecture ${((data?.timings?.vision_ms ?? 0) / 1000).toFixed(1)} s · ${data?.done ?? ''}`);
+        setDetails(
+          `${Math.round(bytes / 1000)} Ko · ${((Date.now() - t0) / 1000).toFixed(1)} s · lecture ${((data?.timings?.vision_ms ?? 0) / 1000).toFixed(1)} s · ${data?.done ?? ''}`,
+        );
         if (data?.ask) setChoices(data.choices ?? []);
       } catch (e) {
         logError('camera', 'photo failed', e);
@@ -426,7 +438,7 @@ export default function Camera() {
   // ---------- typed answer ----------
   async function sendAnswer() {
     const text = typed.trim();
-    if (!session || !text) return;
+    if (!session || !text || !idle) return;
     setSending(true);
     const { error } = await sendTyped(session.id, text);
     setSending(false);
@@ -441,9 +453,14 @@ export default function Camera() {
   /** Tap on an exercise (several on the page), or « Changer » on the active one. */
   /** Expliquer / Résoudre ensemble / Exercice similaire / Solution on the active exercise: Silia answers on the Board. */
   async function askHelp(action: 'explain' | 'solve' | 'similar' | 'solution') {
-    if (!session) return;
+    if (!session || lockRef.current) return;
+    lockRef.current = true;
+    setAsking(true);
     setChoices([]);
-    const { data, error } = await requestHelp(session.id, { action });
+    const { data, error } = await requestHelp(session.id, { action }).finally(() => {
+      lockRef.current = false;
+      setAsking(false);
+    });
     if (error) {
       setDetails(`Erreur exercice : ${error}`);
       return;
@@ -452,9 +469,14 @@ export default function Camera() {
   }
 
   async function choose(choice?: ExerciseChoice) {
-    if (!session) return;
+    if (!session || lockRef.current) return;
+    lockRef.current = true;
+    setAsking(true);
     setChoices([]);
-    const { data, error } = await requestHelp(session.id, choice ? { choice } : { action: 'choose' });
+    const { data, error } = await requestHelp(session.id, choice ? { choice } : { action: 'choose' }).finally(() => {
+      lockRef.current = false;
+      setAsking(false);
+    });
     if (error) {
       setDetails(`Erreur exercice : ${error}`);
       return;
@@ -492,7 +514,8 @@ export default function Camera() {
   }
 
   const paused = session?.status === 'paused';
-  const idle = talk === 'idle' && !taking;
+  /** Nothing on its way: no photo being taken, no recording or request being sent, Silia not busy with one. */
+  const idle = talk === 'idle' && !taking && !sending && !asking && silia === 'free';
   const chip = !session
     ? t('Prêt')
     : paused
@@ -513,8 +536,16 @@ export default function Camera() {
     >
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" zoom={zoom} animateShutter={false} onCameraReady={() => setReady(true)} />
       <View style={StyleSheet.absoluteFill} {...pinch.panHandlers} />
-      {/* Guide: the whole page must be inside. */}
-      {session && !looking ? <View style={styles.guide} pointerEvents="none" /> : null}
+      {/* Guide: the whole page must be inside. Around it the picture is darkened: only what is in the frame is sent. */}
+      {session && !looking ? (
+        <>
+          <View style={[styles.shade, { top: 0, left: 0, right: 0, height: `${GUIDE.top * 100}%` }]} pointerEvents="none" />
+          <View style={[styles.shade, { bottom: 0, left: 0, right: 0, height: `${GUIDE.bottom * 100}%` }]} pointerEvents="none" />
+          <View style={[styles.shade, { top: `${GUIDE.top * 100}%`, bottom: `${GUIDE.bottom * 100}%`, left: 0, width: GUIDE.side }]} pointerEvents="none" />
+          <View style={[styles.shade, { top: `${GUIDE.top * 100}%`, bottom: `${GUIDE.bottom * 100}%`, right: 0, width: GUIDE.side }]} pointerEvents="none" />
+          <View style={styles.guide} pointerEvents="none" />
+        </>
+      ) : null}
       <StatusBar style={looking ? 'dark' : 'light'} />
       {looking ? (
         <NotebookPage style={styles.frozen} top={40}>
@@ -528,13 +559,25 @@ export default function Camera() {
 
       {session && !looking ? (
         <View style={styles.zoomStick}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Zoom avant')} onPress={() => setZoomSafe(zoom + 0.05)} disabled={zoom >= 1} style={[styles.zoomBtn, zoom >= 1 && { opacity: 0.4 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Zoom avant')}
+            onPress={() => setZoomSafe(zoom + 0.05)}
+            disabled={zoom >= 1}
+            style={[styles.zoomBtn, zoom >= 1 && { opacity: 0.4 }]}
+          >
             <Text style={styles.zoomText}>+</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={t('Sans zoom')} onPress={() => setZoomSafe(0)} style={styles.zoomLevel}>
             <Text style={styles.zoomLevelText}>{`${Math.round(zoom * 100)} %`}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Zoom arrière')} onPress={() => setZoomSafe(zoom - 0.05)} disabled={zoom <= 0} style={[styles.zoomBtn, zoom <= 0 && { opacity: 0.4 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Zoom arrière')}
+            onPress={() => setZoomSafe(zoom - 0.05)}
+            disabled={zoom <= 0}
+            style={[styles.zoomBtn, zoom <= 0 && { opacity: 0.4 }]}
+          >
             <Text style={styles.zoomText}>−</Text>
           </Pressable>
         </View>
@@ -542,7 +585,15 @@ export default function Camera() {
       <SafeAreaView style={styles.overlay} pointerEvents="box-none">
         <View style={styles.topBar}>
           {/* the state, as a dot (green = Silia waits, yellow = photo sent / paused, red = recording) */}
-          <View accessible accessibilityRole="image" accessibilityLabel={chip} style={[styles.stateDot, { backgroundColor: dot }]} />
+          {silia === 'busy' || asking || sending ? (
+            // a request is on its way (from this phone or the Board): a spinner, the buttons wait for Silia's answer
+            <View accessible accessibilityRole="progressbar" accessibilityLabel={t('{name} réfléchit…', { name: TUTOR_NAME })} style={styles.workPill}>
+              <ActivityIndicator size="small" color={paper.ink} />
+              <Text style={styles.workPillText}>{t('{name} réfléchit…', { name: TUTOR_NAME })}</Text>
+            </View>
+          ) : (
+            <View accessible accessibilityRole="image" accessibilityLabel={chip} style={[styles.stateDot, { backgroundColor: dot }]} />
+          )}
           <View style={styles.topActions}>
             {status || details ? <IconButton icon="info" label={t('Détails')} size={44} onPress={() => setShowDetails((v) => !v)} /> : null}
             {session || device.viaParent ? null : (
@@ -610,7 +661,9 @@ export default function Camera() {
                       accessibilityRole="button"
                       accessibilityLabel={t('Exercice {ex} : {title}', { ex: exerciseName(c), title: c.title })}
                       onPress={() => choose(c)}
-                      style={({ pressed }) => [styles.choice, pressed && { opacity: 0.8 }]}
+                      disabled={!idle}
+                      accessibilityState={{ disabled: !idle }}
+                      style={({ pressed }) => [styles.choice, pressed && { opacity: 0.8 }, !idle && { opacity: 0.5 }]}
                     >
                       <Text style={styles.choiceNumber}>{exerciseName(c)}</Text>
                       <Text style={styles.focusTitle} numberOfLines={1}>
@@ -633,7 +686,15 @@ export default function Camera() {
                     style={styles.typeInput}
                     maxLength={200}
                   />
-                  <IconButton icon="send" label={t('Envoyer ma réponse')} size={48} tone="accent" onPress={sendAnswer} loading={sending} disabled={!typed.trim()} />
+                  <IconButton
+                    icon="send"
+                    label={t('Envoyer ma réponse')}
+                    size={48}
+                    tone="accent"
+                    onPress={sendAnswer}
+                    loading={sending}
+                    disabled={!typed.trim() || !idle}
+                  />
                 </View>
               ) : null}
 
@@ -651,7 +712,7 @@ export default function Camera() {
                     tone={talk === 'recording' ? 'danger' : 'dark'}
                     onPress={talk === 'recording' ? stopTalk : startTalk}
                     loading={talk === 'thinking'}
-                    disabled={taking || paused}
+                    disabled={paused || (talk === 'idle' && !idle)}
                   />
                   <IconButton
                     icon="eye"
@@ -685,6 +746,7 @@ export default function Camera() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   overlay: { flex: 1, justifyContent: 'space-between', padding: space.md },
+  shade: { position: 'absolute', backgroundColor: 'rgba(0, 0, 0, 0.82)' },
   guide: {
     position: 'absolute',
     left: GUIDE.side,
@@ -697,7 +759,19 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   frozen: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  frozenPhoto: { width: '78%', height: '50%', marginBottom: '28%', backgroundColor: paper.card, padding: 10, paddingBottom: 34, borderWidth: 2, borderColor: paper.ink, borderRadius: 4, transform: [{ rotate: '-2deg' }], ...hardShadow(5) },
+  frozenPhoto: {
+    width: '78%',
+    height: '50%',
+    marginBottom: '28%',
+    backgroundColor: paper.card,
+    padding: 10,
+    paddingBottom: 34,
+    borderWidth: 2,
+    borderColor: paper.ink,
+    borderRadius: 4,
+    transform: [{ rotate: '-2deg' }],
+    ...hardShadow(5),
+  },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
   topActions: { flexDirection: 'row', gap: space.sm },
   chip: {
@@ -718,7 +792,17 @@ const styles = StyleSheet.create({
   dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.5, borderColor: paper.ink },
   chipText: { ...font.semi, color: paper.ink, fontSize: 16 },
   bottom: { gap: space.sm },
-  details: { ...font.regular, color: paper.ink, fontSize: 12, backgroundColor: paper.page, borderWidth: 1.5, borderColor: paper.ink, borderRadius: 8, padding: space.sm, overflow: 'hidden' },
+  details: {
+    ...font.regular,
+    color: paper.ink,
+    fontSize: 12,
+    backgroundColor: paper.page,
+    borderWidth: 1.5,
+    borderColor: paper.ink,
+    borderRadius: 8,
+    padding: space.sm,
+    overflow: 'hidden',
+  },
   lookingRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   lookingTexts: { flex: 1, gap: 4 },
   lookingBox: { gap: space.md, paddingBottom: space.md, paddingHorizontal: space.sm },
@@ -801,6 +885,19 @@ const styles = StyleSheet.create({
     ...hardShadow(3),
   },
   stateDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2.5, borderColor: paper.ink, ...hardShadow(2) },
+  workPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    backgroundColor: paper.yellow,
+    borderWidth: 2.5,
+    borderColor: paper.ink,
+    ...hardShadow(2),
+  },
+  workPillText: { ...font.semi, color: paper.ink, fontSize: 15 },
   zoomStick: { position: 'absolute', right: 10, top: '30%', alignItems: 'center', gap: 8, zIndex: 2 },
   exCard: { borderWidth: 2, borderColor: paper.ink, borderRadius: 14, padding: 10, gap: 10, overflow: 'hidden', ...hardShadow(4) },
   exHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -808,9 +905,28 @@ const styles = StyleSheet.create({
   exTile: { flex: 1, height: 64, gap: 3, paddingHorizontal: 2 },
   exTileText: { ...font.semi, color: paper.ink, fontSize: 12 },
   zoomRow: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: space.sm },
-  zoomBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: paper.card, borderWidth: 2.5, borderColor: paper.ink, alignItems: 'center', justifyContent: 'center', ...hardShadow(3) },
+  zoomBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: paper.card,
+    borderWidth: 2.5,
+    borderColor: paper.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...hardShadow(3),
+  },
   zoomText: { ...font.bold, color: paper.ink, fontSize: 26, lineHeight: 30 },
-  zoomLevel: { height: 36, paddingHorizontal: space.md, borderRadius: 8, backgroundColor: paper.stickyYellow, borderWidth: 2, borderColor: paper.ink, justifyContent: 'center', ...hardShadow(2) },
+  zoomLevel: {
+    height: 36,
+    paddingHorizontal: space.md,
+    borderRadius: 8,
+    backgroundColor: paper.stickyYellow,
+    borderWidth: 2,
+    borderColor: paper.ink,
+    justifyContent: 'center',
+    ...hardShadow(2),
+  },
   zoomLevelText: { ...font.semi, color: paper.ink, fontSize: 14 },
   mainRow: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-end', paddingBottom: space.sm },
 });

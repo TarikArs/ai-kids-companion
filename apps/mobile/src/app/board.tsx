@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FocusPressable as Pressable } from '@/components/focus-pressable';
@@ -15,6 +15,7 @@ import { AnnotatedPhoto } from '@/features/board/annotated-photo';
 import { BinderRings, DeskButton, Desk, GraphPaper, IndexTab, Ruler, Washi } from '@/features/board/binder';
 import { Avatar, type AvatarMood, type AvatarReaction } from '@/features/board/avatar';
 import { PracticeBoard, type PracticeView } from '@/features/board/practice-board';
+import { TypingText } from '@/features/board/typing-text';
 import { ACTION_LABEL, exerciseName, requestHelp, sendTyped } from '@/lib/exercise';
 import { log } from '@/lib/log';
 import { loadPhrases, pickPhrase } from '@/lib/phrases';
@@ -48,6 +49,14 @@ const LOOKING: Record<string, string> = {
   ar: 'خليني نشوف التمرين ديالك…',
   fus: 'دعيني أنظر إلى تمرينكِ…',
   en: 'Let me look at your exercise…',
+};
+
+/** A request is on its way (help asked, an answer sent): shown on her Post-it while she works. */
+const THINKING: Record<string, string> = {
+  fr: 'Je réfléchis…',
+  ar: 'خليني نفكر…',
+  fus: 'دعيني أفكر…',
+  en: 'Let me think…',
 };
 
 /** A request got no answer in time: say so, never go silent. */
@@ -149,6 +158,8 @@ export default function Board() {
   };
   const busyRef = useRef(false);
   busyRef.current = busy;
+  /** A request is on its way (see `working`): read outside render, so a double tap cannot send two requests. */
+  const workingRef = useRef(false);
   const sessionStatusRef = useRef<string | null>(null);
   sessionStatusRef.current = session?.status ?? null;
   /** The open session, for code that runs outside React's render (timers). */
@@ -222,6 +233,7 @@ export default function Board() {
       }
       setScanning(false);
       setBusy(false);
+      workingRef.current = false;
       turnRef.current = null;
       if (!startedRef.current) return setMood('idle');
       const l = lang();
@@ -479,6 +491,7 @@ export default function Board() {
         greetingShownRef.current = false;
         setScanning(false);
         setBusy(false);
+        workingRef.current = false;
         if (p.snapshot_id && p.snapshot_id !== photoIdRef.current) await loadPhoto(p.snapshot_id);
         // Silia marks the sheet (ticks, circles): show the photo, the practice exercise stays one tap away.
         if (p.annotations.length) setPracticeView(false);
@@ -503,6 +516,7 @@ export default function Board() {
           if (sameTurn(p.turn) && !speakingRef.current) {
             setScanning(false);
             setBusy(false);
+            workingRef.current = false;
             setMood('idle');
           }
           return;
@@ -525,6 +539,7 @@ export default function Board() {
         greetingShownRef.current = false;
         setScanning(false);
         setBusy(false);
+        workingRef.current = false;
         if (p.snapshot_id !== photoIdRef.current) await loadPhoto(p.snapshot_id);
         setPracticeView(false);
         setResult(null);
@@ -650,6 +665,8 @@ export default function Board() {
 
   /** « Silia, regarde »: ask the Camera for a photo; no answer within 2 s (or it fails): read the photo on the Board. */
   function lookNow() {
+    if (workingRef.current) return;
+    workingRef.current = true;
     childTurn();
     setBusy(true);
     setMood('thinking');
@@ -671,6 +688,7 @@ export default function Board() {
     if (!snapshotId) {
       log('board', `regarde: ${why}, and no photo on the Board`);
       setBusy(false);
+      workingRef.current = false;
       setMood('idle');
       setLink('pas de photo : place le téléphone au-dessus du cahier');
       return;
@@ -679,6 +697,7 @@ export default function Board() {
     const { error } = await supabase.functions.invoke('analyze-snapshot', { body: { snapshot_id: snapshotId, turn: turnRef.current ?? newTurn() } });
     if (error) {
       setBusy(false);
+      workingRef.current = false;
       setMood('idle');
       setLink(`regarde : ${await functionError(error)}`);
     }
@@ -689,12 +708,16 @@ export default function Board() {
   async function sendAnswer() {
     markActivity();
     const text = typed.trim();
-    if (!session || !text) return;
+    if (!session || !text || workingRef.current) return;
+    workingRef.current = true;
     const turn = childTurn();
     setTyped('');
+    setBusy(true);
     setMood('thinking');
     const { error } = await sendTyped(session.id, text, turn);
     if (error) {
+      setBusy(false);
+      workingRef.current = false;
       setMood('idle');
       setLink(`réponse : ${error}`);
     }
@@ -703,7 +726,8 @@ export default function Board() {
   /** Exercise help and choices: same server logic as the child's voice requests. */
   async function help(choice?: ExerciseChoice, action?: HelpAction | 'choose') {
     markActivity();
-    if (!session) return;
+    if (!session || workingRef.current) return;
+    workingRef.current = true;
     const turn = childTurn();
     setBusy(true);
     setChoices([]);
@@ -712,6 +736,7 @@ export default function Board() {
     const { error } = await requestHelp(session.id, { choice, action, turn });
     if (error) {
       setBusy(false);
+      workingRef.current = false;
       setMood('idle');
       setLink(`exercice : ${error}`);
     }
@@ -719,7 +744,7 @@ export default function Board() {
 
   /** The page shows sideways: turn it a quarter, for the whole session (saved, shared with every screen). */
   async function rotate() {
-    if (!session || !photo) return;
+    if (!session || !photo || workingRef.current) return;
     const next = (((sessionRotation ?? 0) + 90) % 360) as 0 | 90 | 180 | 270;
     setSessionRotation(next);
     if (channelRef.current) sendEvent(channelRef.current, 'session.rotation', { rotation: next });
@@ -774,6 +799,11 @@ export default function Board() {
     },
   });
 
+  /** A request is on its way (her page being read, help asked, her words heard or typed): one at a time, so every
+   *  button that asks Silia something waits for her answer (two requests at once would mix their answers). */
+  const working = busy || scanning || mood === 'thinking' || mood === 'listening' || talk === 'sending';
+  workingRef.current = working;
+
   const rightCount = result ? result.lines.filter((l) => l.status === 'right').length : 0;
   const avatarWidth = compact ? 84 : Math.min(result ? 130 : 200, Math.round(height * (result ? 0.18 : 0.27)));
   const dirOf = (text?: string) => (text && ARABIC.test(text) ? styles.rtl : null);
@@ -800,7 +830,7 @@ export default function Board() {
           label={t(ACTION_LABEL[a])}
           color={focus.action === a ? 'blue' : 'white'}
           size="sm"
-          disabled={busy}
+          disabled={working}
           onPress={() => help(undefined, a)}
         />
       ))}
@@ -815,6 +845,7 @@ export default function Board() {
           icon="check"
           color="green"
           size={compact ? 'sm' : 'md'}
+          disabled={working}
           onPress={() => help(suggestedChoice)}
           style={{ width: '100%' }}
         />
@@ -827,12 +858,15 @@ export default function Board() {
             accessibilityRole="button"
             accessibilityLabel={t('Exercice {ex} : {title}', { ex: exerciseName(c), title: c.title })}
             onPress={() => help(c)}
+            disabled={working}
+            accessibilityState={{ disabled: working }}
             style={({ pressed }) => [
               styles.choice,
               { width: pickWide ? '31.5%' : '100%' },
               { backgroundColor: STICKIES[i % STICKIES.length], transform: [{ rotate: `${i % 2 ? 1 : -0.8}deg` }] },
               on && styles.choiceOn,
               pressed && { transform: [{ translateX: 3 }, { translateY: 3 }], ...hardShadow(1) },
+              working && { opacity: 0.5 },
             ]}
           >
             <Text style={styles.choiceNumber}>{exerciseName(c)}</Text>
@@ -893,7 +927,9 @@ export default function Board() {
         )}
       </ScrollView>
       {/* Silia can misread: the child may say so */}
-      <Text style={[styles.aiNote, compact && styles.aiNoteCompact]}>{t('{name} peut se tromper. Tu penses avoir raison ? Dis-le-lui !', { name: TUTOR_NAME })}</Text>
+      <Text style={[styles.aiNote, compact && styles.aiNoteCompact]}>
+        {t('{name} peut se tromper. Tu penses avoir raison ? Dis-le-lui !', { name: TUTOR_NAME })}
+      </Text>
     </View>
   ) : null;
   const showCorrection = !!result && !choices.length && correctionView && !(practice && practiceView);
@@ -905,12 +941,20 @@ export default function Board() {
         {/* On the desk, above the binder: Silia's name taped on, the state on a sticky note, a few desk tools. */}
         <View style={[styles.topRow, compact && { minHeight: 36, gap: 8 }]}>
           {/* the state, as a dot: green = homework in progress, yellow = looking / paused, grey = waiting for the camera */}
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={statusLabel}
-            style={[styles.stateDot, compact && styles.stateDotCompact, { backgroundColor: statusColor }]}
-          />
+          {working && session ? (
+            // a request is on its way: a spinning pill, so everyone sees that something is happening
+            <View accessible accessibilityRole="progressbar" accessibilityLabel={t('{name} réfléchit…', { name: TUTOR_NAME })} style={styles.workPill}>
+              <ActivityIndicator size="small" color={paper.ink} />
+              {compact ? null : <Text style={styles.workPillText}>{t('{name} réfléchit…', { name: TUTOR_NAME })}</Text>}
+            </View>
+          ) : (
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={statusLabel}
+              style={[styles.stateDot, compact && styles.stateDotCompact, { backgroundColor: statusColor }]}
+            />
+          )}
           {session ? (
             <View style={[styles.answerBar, guide && styles.answerBarGuide, compact && styles.answerBarCompact]}>
               <PaperInput
@@ -925,6 +969,7 @@ export default function Board() {
               {typed.trim() ? (
                 <Chunky
                   onPress={sendAnswer}
+                  disabled={working}
                   color="green"
                   radius={12}
                   depth={4}
@@ -939,7 +984,7 @@ export default function Board() {
                 color={talk === 'recording' ? 'red' : 'yellow'}
                 radius={compact ? 18 : 24}
                 depth={4}
-                disabled={talk === 'sending' || !active}
+                disabled={talk === 'sending' || !active || (working && talk !== 'recording')}
                 style={[styles.barButton, styles.micButton, compact && styles.barButtonCompact]}
                 accessibilityLabel={talk === 'recording' ? t('J’ai fini de parler') : t('Parler à {name}', { name: TUTOR_NAME })}
               >
@@ -964,7 +1009,7 @@ export default function Board() {
                 icon="list"
                 color={choices.length ? 'yellow' : 'white'}
                 size="sm"
-                disabled={!active || (busy && !choices.length)}
+                disabled={!active || (working && !choices.length)}
                 onPress={() => (choices.length ? setPickOpen(true) : help(undefined, 'choose'))}
               />
               {solo ? null : <View style={styles.deskDivider} />}
@@ -1030,7 +1075,7 @@ export default function Board() {
                           />
                         </Pressable>
                         <View style={styles.rotateSpot}>
-                          <DeskButton glyph="↻" label={t('Tourner la page')} onPress={rotate} />
+                          <DeskButton glyph="↻" label={t('Tourner la page')} onPress={rotate} disabled={working} />
                         </View>
                         {result && !choices.length ? (
                           <View style={styles.flipSpot}>
@@ -1075,9 +1120,23 @@ export default function Board() {
                 {/* what she says: a Post-it taped on the page */}
                 <View style={[styles.speech, compact && styles.speechCompact]}>
                   <Washi color="#FFB4A2" width={compact ? 54 : 80} tilt={4} style={styles.speechTape} />
-                  <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator>
-                    <Text style={[styles.speechText, speechSize, compact && styles.speechTextCompact, rtl && styles.rtlSpeech]}>{bubble}</Text>
-                  </ScrollView>
+                  {working && mood !== 'listening' ? (
+                    // she is working on it: a spinner and « Je regarde ton exercice… » / « Je réfléchis… »
+                    <View style={styles.thinkingRow}>
+                      <ActivityIndicator size={compact ? 'small' : 'large'} color={paper.ink} />
+                      <Text style={[styles.speechText, compact && styles.speechTextCompact, rtl && styles.rtlSpeech, { flexShrink: 1 }]}>
+                        {scanning ? bubble : (THINKING[bubbleLang] ?? THINKING.fr)}
+                      </Text>
+                    </View>
+                  ) : (
+                    // her words type themselves and the note follows the last line: no scroll, no tap, no remote
+                    <TypingText
+                      text={bubble}
+                      instant={!started}
+                      fadeColor={paper.stickyYellow}
+                      style={[styles.speechText, speechSize, compact && styles.speechTextCompact, rtl && styles.rtlSpeech]}
+                    />
+                  )}
                 </View>
 
                 <View style={styles.teacherRow}>
@@ -1091,6 +1150,7 @@ export default function Board() {
                             label={t('Exercice {ex} →', { ex: next.label ?? next.index })}
                             color="green"
                             size={compact ? 'sm' : 'md'}
+                            disabled={working}
                             onPress={() => help({ index: next.index, title: next.title, status: 'empty', label: next.label }, 'correct')}
                           />
                         ) : null}
@@ -1099,13 +1159,13 @@ export default function Board() {
                     ) : null}
                   </ScrollView>
 
-                  {/* Silia herself, in a Polaroid clipped to her page (on a sideways phone, only while her page is empty:
+                  {/* Silia herself, standing on her page, no frame (on a sideways phone, only while her page is empty:
                       the cards need the whole width) */}
                   {side && (choices.length || result || focus) ? null : (
                     <View style={styles.avatarSpot}>
-                      <Polaroid caption={TUTOR_NAME} width={avatarWidth} tilt={3}>
+                      <View style={{ width: avatarWidth, height: avatarWidth }}>
                         <Avatar mood={mood} reaction={reaction} language={bubbleLang} />
-                      </Polaroid>
+                      </View>
                     </View>
                   )}
                 </View>
@@ -1126,7 +1186,7 @@ export default function Board() {
                   short={shortTabs}
                   onPress={lookNow}
                   loading={busy && scanning}
-                  disabled={!active}
+                  disabled={!active || working}
                 />
               )}
               {(focus || result) && !choices.length ? (
@@ -1137,7 +1197,7 @@ export default function Board() {
                   compact={compact}
                   short={shortTabs}
                   onPress={() => help(undefined, 'similar')}
-                  disabled={busy || !active}
+                  disabled={working || !active}
                 />
               ) : null}
               {solutionOn && (focus || result) && !choices.length ? (
@@ -1148,7 +1208,7 @@ export default function Board() {
                   compact={compact}
                   short={shortTabs}
                   onPress={() => help(undefined, 'solution')}
-                  disabled={busy || !active}
+                  disabled={working || !active}
                 />
               ) : null}
               <IndexTab
@@ -1158,6 +1218,7 @@ export default function Board() {
                 compact={compact}
                 short={shortTabs}
                 onPress={() => speak(lastTextRef.current, lastVoiceRef.current)}
+                disabled={working}
               />
             </View>
           )}
@@ -1216,7 +1277,12 @@ export default function Board() {
             <View style={styles.startTexts}>
               <Text style={styles.startHint}>{t('Active {name}, ta maîtresse.', { name: TUTOR_NAME })}</Text>
               <ChunkyButton label={t('Commencer les devoirs')} icon="play" onPress={start} />
-              <Text style={styles.startNote}>{t('{name} est une IA : elle peut mal lire une photo ou se tromper. Vérifie ses corrections : c’est une aide aux devoirs, elle ne remplace ni l’enseignant ni toi.', { name: TUTOR_NAME })}</Text>
+              <Text style={styles.startNote}>
+                {t(
+                  '{name} est une IA : elle peut mal lire une photo ou se tromper. Vérifie ses corrections : c’est une aide aux devoirs, elle ne remplace ni l’enseignant ni toi.',
+                  { name: TUTOR_NAME },
+                )}
+              </Text>
             </View>
           </View>
         </View>
@@ -1315,6 +1381,20 @@ const styles = StyleSheet.create({
   headLine: { flex: 1, minWidth: 0, lineHeight: 22 },
   stateDot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2.5, borderColor: paper.ink, ...hardShadow(2) },
   stateDotCompact: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
+  workPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    backgroundColor: paper.yellow,
+    borderWidth: 2.5,
+    borderColor: paper.ink,
+    ...hardShadow(2),
+  },
+  workPillText: { ...font.semi, color: paper.ink, fontSize: 16 },
+  thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   deskActions: { flexDirection: 'row', gap: 10 },
   deskDivider: { width: 2, height: 30, backgroundColor: '#C9B49A' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -1512,7 +1592,16 @@ const styles = StyleSheet.create({
   startTape: { position: 'absolute', top: -12, left: '40%' },
   startTexts: { gap: 18, maxWidth: 380 },
   startNote: { ...font.regular, color: paper.inkSoft, fontSize: 14, lineHeight: 19 },
-  aiNote: { ...font.medium, color: paper.inkSoft, fontSize: 14, lineHeight: 19, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: paper.inkFaint, paddingTop: 6 },
+  aiNote: {
+    ...font.medium,
+    color: paper.inkSoft,
+    fontSize: 14,
+    lineHeight: 19,
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: paper.inkFaint,
+    paddingTop: 6,
+  },
   aiNoteCompact: { fontSize: 11, lineHeight: 14, paddingTop: 3 },
   startHint: { ...font.semi, color: paper.ink, fontSize: 24, lineHeight: 30 },
 });

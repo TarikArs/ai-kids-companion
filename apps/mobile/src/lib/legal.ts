@@ -3,7 +3,7 @@
 // Keep it true: every sentence must match what the code does (retention: supabase/functions/purge-old,
 // deletion: supabase/functions/delete-account, consent: features/parent/setup.tsx).
 
-export const LEGAL_VERSION = '2026-11-11';
+export const LEGAL_VERSION = '2026-11-19';
 export const COMPANY = 'Due Intelegence';
 export const COMPANY_PLACE = 'Arizona, USA';
 export const CONTACT_EMAIL = 'aintelegence@kids.com';
@@ -16,19 +16,19 @@ const PRIVACY_FR: LegalDoc = {
   title: 'Politique de confidentialité',
   updated: 'Dernière mise à jour : 11 novembre 2026',
   intro:
-    `Silia est une application d’aide aux devoirs pour les enfants de l’école primaire, publiée par ${COMPANY} (${COMPANY_PLACE}). ` +
+    `Cahio est une application d’aide aux devoirs pour les enfants de l’école primaire, publiée par ${COMPANY} (${COMPANY_PLACE}). Silia, l’assistante de Cahio, est une IA. ` +
     'Cette page explique quelles données nous utilisons, pourquoi, avec qui, combien de temps, et comment les supprimer.',
   sections: [
     {
       h: '1. Qui est responsable',
-      p: [`${COMPANY}, ${COMPANY_PLACE}, est responsable des données traitées par Silia.`, `Pour toute question ou demande : ${CONTACT_EMAIL}.`],
+      p: [`${COMPANY}, ${COMPANY_PLACE}, est responsable des données traitées par Cahio.`, `Pour toute question ou demande : ${CONTACT_EMAIL}.`],
     },
     {
       h: '2. Le parent d’abord',
       p: [
         'Seul un parent ou tuteur légal peut créer un compte. Un enfant ne crée pas de compte et ne donne aucune information lui-même.',
         'Avant la première utilisation, le parent confirme qu’il est le parent ou le tuteur de l’enfant et qu’il accepte cette politique et les conditions d’utilisation. Nous enregistrons la date de cet accord.',
-        'L’enfant utilise Silia sur les appareils que le parent a reliés à son compte, sous sa responsabilité.',
+        'L’enfant utilise Cahio sur les appareils que le parent a reliés à son compte, sous sa responsabilité.',
       ],
     },
     {
@@ -48,7 +48,7 @@ const PRIVACY_FR: LegalDoc = {
     {
       h: '4. Pourquoi',
       p: [
-        'Lire la page, vérifier les réponses et guider l’enfant ; produire la voix de Silia ; montrer les bilans au parent ; relier et sécuriser les appareils ; corriger les erreurs et améliorer la qualité de Silia.',
+        'Lire la page, vérifier les réponses et guider l’enfant ; produire la voix de Silia ; montrer les bilans au parent ; relier et sécuriser les appareils ; corriger les erreurs et améliorer la qualité de Cahio.',
         'Pas de publicité, pas de vente de données, pas de profil commercial de l’enfant.',
       ],
     },
@@ -94,7 +94,7 @@ const PRIVACY_FR: LegalDoc = {
     {
       h: '10. Enfants de moins de 13 ans',
       p: [
-        'Silia s’adresse à des enfants de moins de 13 ans. Nous ne collectons leurs informations qu’avec l’accord du parent, et seulement ce qui est utile au service.',
+        'Cahio s’adresse à des enfants de moins de 13 ans. Nous ne collectons leurs informations qu’avec l’accord du parent, et seulement ce qui est utile au service.',
         'Le parent peut consulter les informations de son enfant, les faire supprimer et refuser que nous continuions à les collecter, en écrivant à l’adresse ci-dessus ou en supprimant le compte.',
       ],
     },
@@ -109,19 +109,19 @@ const PRIVACY_EN: LegalDoc = {
   title: 'Privacy policy',
   updated: 'Last updated: 11 November 2026',
   intro:
-    `Silia is a homework-help app for primary-school children, published by ${COMPANY} (${COMPANY_PLACE}). ` +
+    `Cahio is a homework-help app for primary-school children, published by ${COMPANY} (${COMPANY_PLACE}). Silia, Cahio’s assistant, is an AI. ` +
     'This page explains what data we use, why, with whom, for how long, and how to delete it.',
   sections: [
     {
       h: '1. Who is responsible',
-      p: [`${COMPANY}, ${COMPANY_PLACE}, is responsible for the data processed by Silia.`, `Questions or requests: ${CONTACT_EMAIL}.`],
+      p: [`${COMPANY}, ${COMPANY_PLACE}, is responsible for the data processed by Cahio.`, `Questions or requests: ${CONTACT_EMAIL}.`],
     },
     {
       h: '2. Parents first',
       p: [
         'Only a parent or legal guardian can create an account. A child does not create an account and does not give any information directly.',
         'Before first use, the parent confirms they are the child’s parent or guardian and accepts this policy and the terms of use. We record the date of that consent.',
-        'The child uses Silia on devices the parent has linked to their account, under the parent’s responsibility.',
+        'The child uses Cahio on devices the parent has linked to their account, under the parent’s responsibility.',
       ],
     },
     {
@@ -141,7 +141,7 @@ const PRIVACY_EN: LegalDoc = {
     {
       h: '4. Why',
       p: [
-        'To read the page, check the answers and guide the child; to produce Silia’s voice; to show summaries to the parent; to link and secure devices; to fix errors and improve Silia’s quality.',
+        'To read the page, check the answers and guide the child; to produce Silia’s voice; to show summaries to the parent; to link and secure devices; to fix errors and improve Cahio’s quality.',
         'No advertising, no sale of data, no commercial profile of the child.',
       ],
     },
@@ -187,7 +187,7 @@ const PRIVACY_EN: LegalDoc = {
     {
       h: '10. Children under 13',
       p: [
-        'Silia is meant for children under 13. We collect their information only with the parent’s consent, and only what the service needs.',
+        'Cahio is meant for children under 13. We collect their information only with the parent’s consent, and only what the service needs.',
         'The parent can review the child’s information, have it deleted and refuse further collection, by writing to the address above or by deleting the account.',
       ],
     },
@@ -201,12 +201,12 @@ const PRIVACY_EN: LegalDoc = {
 const TERMS_FR: LegalDoc = {
   title: 'Conditions d’utilisation',
   updated: 'Dernière mise à jour : 11 novembre 2026',
-  intro: `Ces conditions s’appliquent à l’application Silia, publiée par ${COMPANY} (${COMPANY_PLACE}). En créant un compte, vous les acceptez.`,
+  intro: `Ces conditions s’appliquent à l’application Cahio, publiée par ${COMPANY} (${COMPANY_PLACE}). En créant un compte, vous les acceptez.`,
   sections: [
     {
       h: '1. Le service',
       p: [
-        'Silia aide un enfant à faire ses devoirs : elle lit la photo de la page, vérifie les réponses, explique et propose des exercices, par la voix et à l’écran.',
+        'Dans Cahio, Silia aide un enfant à faire ses devoirs : elle lit la photo de la page, vérifie les réponses, explique et propose des exercices, par la voix et à l’écran.',
         'Silia est une IA. Elle peut mal lire une photo ou se tromper. C’est une aide aux devoirs : elle ne remplace ni l’enseignant, ni le parent, ni un professionnel de l’éducation. Vérifiez ses corrections.',
       ],
     },
@@ -220,7 +220,7 @@ const TERMS_FR: LegalDoc = {
     {
       h: '3. Utilisation correcte',
       p: [
-        'Utilisez Silia pour les devoirs de vos enfants seulement.',
+        'Utilisez Cahio pour les devoirs de vos enfants seulement.',
         'Ne photographiez pas de documents d’autres personnes, d’informations sensibles ou de contenus illégaux.',
         'N’essayez pas de contourner la sécurité, de copier le service ou de le surcharger.',
       ],
@@ -241,7 +241,7 @@ const TERMS_FR: LegalDoc = {
     {
       h: '6. Disponibilité',
       p: [
-        'Nous faisons de notre mieux pour que Silia fonctionne, mais le service peut être interrompu, changer ou s’arrêter. Le service est fourni « en l’état ».',
+        'Nous faisons de notre mieux pour que Cahio fonctionne, mais le service peut être interrompu, changer ou s’arrêter. Le service est fourni « en l’état ».',
       ],
     },
     {
@@ -276,12 +276,12 @@ const TERMS_FR: LegalDoc = {
 const TERMS_EN: LegalDoc = {
   title: 'Terms of use',
   updated: 'Last updated: 11 November 2026',
-  intro: `These terms apply to the Silia app, published by ${COMPANY} (${COMPANY_PLACE}). By creating an account, you accept them.`,
+  intro: `These terms apply to the Cahio app, published by ${COMPANY} (${COMPANY_PLACE}). By creating an account, you accept them.`,
   sections: [
     {
       h: '1. The service',
       p: [
-        'Silia helps a child with homework: she reads the photo of the page, checks the answers, explains and suggests exercises, by voice and on screen.',
+        'In Cahio, Silia helps a child with homework: she reads the photo of the page, checks the answers, explains and suggests exercises, by voice and on screen.',
         'Silia is an AI. She can misread a photo or make mistakes. She is a homework help: she does not replace the teacher, the parent or an education professional. Check her corrections.',
       ],
     },
@@ -295,7 +295,7 @@ const TERMS_EN: LegalDoc = {
     {
       h: '3. Fair use',
       p: [
-        'Use Silia for your own children’s homework only.',
+        'Use Cahio for your own children’s homework only.',
         'Do not photograph other people’s documents, sensitive information or illegal content.',
         'Do not try to bypass security, copy the service or overload it.',
       ],
@@ -313,7 +313,7 @@ const TERMS_EN: LegalDoc = {
     },
     {
       h: '6. Availability',
-      p: ['We do our best to keep Silia working, but the service may be interrupted, change or stop. The service is provided “as is”.'],
+      p: ['We do our best to keep Cahio working, but the service may be interrupted, change or stop. The service is provided “as is”.'],
     },
     {
       h: '7. Liability',

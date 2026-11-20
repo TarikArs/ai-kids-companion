@@ -28,18 +28,70 @@ const inBackground = (p: Promise<unknown>) => (typeof EdgeRuntime !== 'undefined
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** The active exercise, if it is on this page (titles vary between readings: its items are compared too). */
-async function activeOnPage(focus: FocusState | null, exs: PageExercise[]): Promise<PageExercise | null> {
-  if (!focus) return null;
-  const same = exs.find((e) => e.n === focus.index);
-  if (!same) return null;
-  if (norm(same.title) === norm(focus.title)) return same;
-  if (!focus.snapshot_id) return null;
-  const { data } = await admin.from('snapshots').select('exercises').eq('id', focus.snapshot_id).maybeSingle();
-  const before = (data?.exercises as PageContext | null)?.exercises?.find((e) => e.n === focus.index);
-  if (!before || !same.items.length) return null;
-  const qs = new Set(before.items.map((i) => norm(i.q)));
-  return same.items.filter((i) => qs.has(norm(i.q))).length * 2 >= same.items.length ? same : null;
+/** The words of a text, without blanks (……, ___), punctuation or one-letter bits: readings vary in those. */
+const words = (s: string) =>
+  new Set(
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .split(/[^a-z0-9\u0600-\u06ff]+/)
+      .filter((w) => w.length > 1),
+  );
+/** Share of the smaller set found in the other one (0..1): « Je trouve les nombres demandés » ~ « Trouve les nombres ». */
+function overlap(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  return [...small].filter((w) => big.has(w)).length / small.size;
+}
+/** The printed questions only: her answers (now filled in) must not make the same exercise look different. */
+const questionWords = (e: PageExercise) => words(e.items.map((i) => i.q).join(' '));
+
+/**
+ * How sure we are that `now` (new photo) is the exercise she was working on (`before`, read on the earlier photo).
+ * Two readings of the same page differ: the title is worded differently, the numbering shifts when a box is or is not
+ * counted, and her new answers change the lines. So several clues are added up instead of one exact match.
+ */
+function sameExercise(focus: FocusState, before: PageExercise | null, now: PageExercise): number {
+  let score = 0;
+  const label = before?.label ?? focus.label;
+  if (label && now.label) score += norm(label) === norm(now.label) ? 2 : -1.5; // the printed number is the best clue
+  score += 2 * overlap(words(focus.title), words(now.title));
+  if (before) {
+    score += 2 * overlap(questionWords(before), questionWords(now));
+    score += overlap(words(before.instr ?? ''), words(now.instr ?? ''));
+    if (before.r && now.r) {
+      const d = Math.hypot(before.r.x + before.r.w / 2 - (now.r.x + now.r.w / 2), before.r.y + before.r.h / 2 - (now.r.y + now.r.h / 2));
+      if (d < 0.15) score += 0.5; // same place on the page (the phone stays on its stand)
+    }
+  }
+  if (now.n === focus.index) score += 0.5;
+  return score;
+}
+
+/**
+ * The exercise she is working on, if it is on this photo. She chose it, got help, wrote some answers and photographed
+ * the page again: Silia must go on with THAT exercise, never ask « which one? » again.
+ */
+async function activeOnPage(focus: FocusState | null, exs: PageExercise[], log: (msg: string, data?: unknown) => void): Promise<PageExercise | null> {
+  if (!focus || !exs.length) return null;
+  let beforePage: PageContext | null = null;
+  if (focus.snapshot_id) {
+    const { data } = await admin.from('snapshots').select('exercises').eq('id', focus.snapshot_id).maybeSingle();
+    beforePage = (data?.exercises as PageContext | null) ?? null;
+  }
+  const before = beforePage?.exercises?.find((e) => e.n === focus.index) ?? null;
+  const ranked = exs.map((e) => ({ e, score: sameExercise(focus, before, e) })).sort((a, b) => b.score - a.score);
+  const [best, second] = ranked;
+  log('focus match', { focus: `${focus.index}. ${focus.title}`, scores: ranked.map((r) => `${r.e.n}. ${r.e.title}: ${r.score.toFixed(2)}`) });
+  if (best.score >= 2 && best.score - (second?.score ?? 0) >= 0.75) return best.e;
+  // Same page photographed again (same number of exercises, most titles alike): the same position is the same exercise.
+  if (beforePage?.exercises?.length === exs.length) {
+    const alike = exs.filter((e, i) => overlap(words(e.title), words(beforePage!.exercises[i]?.title ?? '')) >= 0.5).length;
+    const same = exs.find((e) => e.n === focus.index);
+    if (same && alike * 2 >= exs.length) return same;
+  }
+  return null;
 }
 
 Deno.serve(async (req) => {
@@ -161,7 +213,7 @@ Deno.serve(async (req) => {
       log,
     };
     const exs = page.exercises;
-    const target = (await activeOnPage(focus, exs)) ?? (exs.length === 1 ? exs[0] : null);
+    const target = (await activeOnPage(focus, exs, log)) ?? (exs.length === 1 ? exs[0] : null);
     const decision: Decision = !usable
       ? { do: 'unreadable', why: reading.handBlocking ? 'hand' : 'no page' }
       : !exs.length

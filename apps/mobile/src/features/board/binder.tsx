@@ -70,17 +70,7 @@ export function BinderRings({ compact = false }: { compact?: boolean }) {
 }
 
 /** A strip of washi tape (patterned paper tape) holding something on the page. */
-export function Washi({
-  color = '#FF9EB5',
-  width = 96,
-  tilt = -3,
-  style,
-}: {
-  color?: string;
-  width?: number;
-  tilt?: number;
-  style?: StyleProp<ViewStyle>;
-}) {
+export function Washi({ color = '#FF9EB5', width = 96, tilt = -3, style }: { color?: string; width?: number; tilt?: number; style?: StyleProp<ViewStyle> }) {
   return (
     <View pointerEvents="none" style={[styles.washi, { width, backgroundColor: color, transform: [{ rotate: `${tilt}deg` }] }, style]}>
       {Array.from({ length: Math.floor(width / 14) }, (_, i) => (
@@ -151,14 +141,22 @@ export function IndexTab({
         const d = disabled ? 6 : pressed ? 1 : hover ? 2 : 6;
         return [
           styles.tab,
-          { backgroundColor: color, minHeight: compact ? 52 : short ? (primary ? 78 : 62) : primary ? 104 : 86, width: compact ? 58 : short ? (primary ? 122 : 108) : primary ? 132 : 118 },
+          {
+            backgroundColor: color,
+            minHeight: compact ? 52 : short ? (primary ? 78 : 62) : primary ? 104 : 86,
+            width: compact ? 58 : short ? (primary ? 122 : 108) : primary ? 132 : 118,
+          },
           { transform: [{ translateX: 6 - d }, { translateY: 6 - d }] },
           hardShadow(d),
           disabled && styles.disabled,
         ];
       }}
     >
-      {loading ? <ActivityIndicator color={paper.ink} /> : <Icon name={icon} size={compact ? 24 : short ? (primary ? 28 : 22) : primary ? 34 : 28} color={paper.ink} />}
+      {loading ? (
+        <ActivityIndicator color={paper.ink} />
+      ) : (
+        <Icon name={icon} size={compact ? 24 : short ? (primary ? 28 : 22) : primary ? 34 : 28} color={paper.ink} />
+      )}
       {compact ? null : (
         <Text style={[styles.tabText, primary && styles.tabTextPrimary]} numberOfLines={2}>
           {label}
@@ -169,19 +167,33 @@ export function IndexTab({
 }
 
 /** Small square paper button lying on the desk (Plein écran, Recharger, Délier, Tourner la page). */
-export function DeskButton({ icon, label, onPress, glyph }: { icon?: IconName; label: string; onPress: () => void; glyph?: string }) {
+export function DeskButton({
+  icon,
+  label,
+  onPress,
+  glyph,
+  disabled = false,
+}: {
+  icon?: IconName;
+  label: string;
+  onPress: () => void;
+  glyph?: string;
+  disabled?: boolean;
+}) {
   const [hover, setHover] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
       onPress={onPress}
+      disabled={disabled}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
       hitSlop={6}
       style={({ pressed }) => {
-        const d = pressed ? 1 : hover ? 2 : 4;
-        return [styles.deskButton, { transform: [{ translateX: 4 - d }, { translateY: 4 - d }] }, hardShadow(d)];
+        const d = disabled ? 4 : pressed ? 1 : hover ? 2 : 4;
+        return [styles.deskButton, { transform: [{ translateX: 4 - d }, { translateY: 4 - d }] }, hardShadow(d), disabled && { opacity: 0.45 }];
       }}
     >
       {icon ? <Icon name={icon} size={20} color={paper.ink} /> : <Text style={styles.glyph}>{glyph}</Text>}
