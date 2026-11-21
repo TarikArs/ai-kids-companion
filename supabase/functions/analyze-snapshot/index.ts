@@ -20,6 +20,7 @@ import { gradeLabel, SPEAKING_STYLE, tutorLang } from '../_shared/language.ts';
 import { logTurn, makeLog } from '../_shared/log.ts';
 import { signal } from '../_shared/signals.ts';
 import { DEFAULT_HINT_LANG, pageOf, READ_EFFORT, READ_MODEL, readPage, type PageContext, type PageExercise } from '../_shared/page.ts';
+import { limitMessage, useQuota } from '../_shared/quota.ts';
 import { admin, getCaller, isHouseholdMember } from '../_shared/supabase.ts';
 import { zoomExercise } from '../_shared/zoom.ts';
 
@@ -121,6 +122,14 @@ Deno.serve(async (req) => {
   const grade = gradeLabel(child?.grade);
 
   const send = turnSender(`session:${snap.session_id}`, turn);
+  // Daily limit of the family's plan: over it, Silia says so kindly and nothing goes to the AI.
+  const quota = await useQuota(snap.household_id, 'photo', log);
+  if (!quota.allowed) {
+    const msg = limitMessage('photo', child?.tutor_language);
+    send('tutor.say', { message_id: crypto.randomUUID(), kind: 'system', text: msg.text, language: msg.language, annotations: [] });
+    return json({ error: 'daily_limit', kind: 'photo', used: quota.used, limit: quota.limit, plan: quota.plan }, 429);
+  }
+
   // The Board shows the photo with the scan and « Je regarde ton exercice… » right away.
   send('tutor.thinking', { snapshot_id: snap.id });
   const started = Date.now();

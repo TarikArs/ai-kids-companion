@@ -76,6 +76,13 @@ Deno.serve(async (req) => {
       done[table] = count ?? 0;
     }
 
+    // Daily usage counters (plans): only today's matter; the old ones go too (no-op before the plans migration).
+    {
+      const { error, count } = await admin.from('usage_daily').delete({ count: 'exact' }).lt('day', before.slice(0, 10));
+      if (error && !/usage_daily/.test(error.message)) throw new Error(`usage_daily: ${error.message}`);
+      done.usage_daily = count ?? 0;
+    }
+
     // 3. Recorded audio (if any) and cached voice files, except the shared familiar phrases.
     done.audio_in = await removeFiles('audio-in', await oldObjects('audio-in', before));
     const { data: phrases, error: pe } = await admin.from('tutor_phrases').select('audio_path');

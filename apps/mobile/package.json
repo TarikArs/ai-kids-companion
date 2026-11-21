@@ -9,6 +9,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@supabase/supabase-js": "^2.118.0",
     "expo": "^58.0.0",
+    "expo-application": "~58.1.2",
     "expo-audio": "~58.0.10",
     "expo-build-properties": "~58.0.11",
     "expo-camera": "~58.0.13",
@@ -25,6 +26,7 @@
     "expo-splash-screen": "~58.0.11",
     "expo-status-bar": "~58.0.4",
     "expo-system-ui": "~58.0.6",
+    "expo-updates": "~58.0.18",
     "expo-web-browser": "~58.0.7",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -45,7 +47,9 @@
     "android": "expo start --android --port 19473",
     "ios": "expo start --ios --port 19473",
     "web": "expo start --web --port 19473",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "update:preview": "eas update --channel preview --environment preview",
+    "update:production": "eas update --channel production --environment production"
   },
   "private": true
 }

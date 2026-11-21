@@ -33,6 +33,8 @@ export async function functionError(error: unknown): Promise<string> {
   if (context && typeof context.json === 'function') {
     try {
       const body = await context.json();
+      // the family's plan limit for today (supabase/functions/_shared/quota.ts): Silia already said it kindly
+      if (body?.error === 'daily_limit') return 'Limite du jour atteinte : on continue demain.';
       if (body?.error) return String(body.error);
     } catch {
       // not JSON

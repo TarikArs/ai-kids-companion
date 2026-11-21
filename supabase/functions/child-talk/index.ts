@@ -18,6 +18,7 @@ import { logTurn, makeLog } from '../_shared/log.ts';
 import { decide, looksLikeCommand, quickIntent } from '../_shared/intent.ts';
 import { classify, execute, loadFocus, type HelpCtx } from '../_shared/help.ts';
 import { latestSnapshot, pageContext, pageText, type PageContext } from '../_shared/page.ts';
+import { limitMessage, useQuota } from '../_shared/quota.ts';
 import { admin, getCaller, isHouseholdMember } from '../_shared/supabase.ts';
 import { phrasePath, speechUrl, lastTtsError } from '../_shared/tts.ts';
 import { decodeBase64 } from 'jsr:@std/encoding@1/base64';
@@ -102,6 +103,15 @@ Deno.serve(async (req) => {
   const topic = `session:${session.id}`;
   const turn = parseTurn(reqBody.turn);
   const send = turnSender(topic, turn);
+  // Daily limit of the family's plan: over it, Silia says so kindly and nothing goes to the AI.
+  // a voice message uses « audio », a typed answer « prompt »
+  const quota = await useQuota(session.household_id, typed ? 'prompt' : 'audio', log);
+  if (!quota.allowed) {
+    const msg = limitMessage(typed ? 'prompt' : 'audio', child?.tutor_language);
+    send('tutor.say', { message_id: crypto.randomUUID(), kind: 'system', text: msg.text, language: msg.language, annotations: [] });
+    return json({ error: 'daily_limit', kind: typed ? 'prompt' : 'audio', used: quota.used, limit: quota.limit, plan: quota.plan }, 429);
+  }
+
   const started = Date.now();
   const t: Record<string, number> = {};
   send('tutor.thinking', {});

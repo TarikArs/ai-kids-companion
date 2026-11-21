@@ -16,6 +16,7 @@ import { decide, HELP_ACTIONS, type HelpAction, type Intent } from '../_shared/i
 import { execute, loadFocus, type HelpCtx } from '../_shared/help.ts';
 import { latestSnapshot, pageContext } from '../_shared/page.ts';
 import { broadcast, parseTurn, turnSender } from '../_shared/broadcast.ts';
+import { limitMessage, useQuota } from '../_shared/quota.ts';
 import { admin, getCaller, isHouseholdMember } from '../_shared/supabase.ts';
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
@@ -43,6 +44,15 @@ Deno.serve(async (req) => {
   const topic = `session:${session.id}`;
   const turn = parseTurn((body as { turn?: unknown }).turn);
   const send = turnSender(topic, turn);
+  // Daily limit of the family's plan: over it, Silia says so kindly and nothing goes to the AI.
+  // « choose » only lists the exercises already read (no AI): free.
+  const quota = action === 'choose' ? { allowed: true, used: 0, limit: null, plan: '' } : await useQuota(session.household_id, 'prompt', log);
+  if (!quota.allowed) {
+    const msg = limitMessage('prompt', child?.tutor_language);
+    send('tutor.say', { message_id: crypto.randomUUID(), kind: 'system', text: msg.text, language: msg.language, annotations: [] });
+    return json({ error: 'daily_limit', kind: 'prompt', used: quota.used, limit: quota.limit, plan: quota.plan }, 429);
+  }
+
   const started = Date.now();
   send('tutor.thinking', {});
 

@@ -12,6 +12,7 @@ import { font, hardShadow, paper } from '@/lib/paper-theme';
 import { StatusBar } from 'expo-status-bar';
 import { Button, ErrorText } from '@/components/ui';
 import { useAppStore } from '@/lib/store';
+import { usePlan } from '@/lib/plan';
 import { functionError, supabase } from '@/lib/supabase';
 import { colors, radius, space } from '@/lib/theme';
 import { TUTOR_NAME } from '@/lib/tutor';
@@ -87,6 +88,12 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
   const [voiceOn, setVoiceOn] = useState<boolean | null>(null);
   const [soloOn, setSoloOn] = useState<boolean | null>(null);
   const [solutionOn, setSolutionOn] = useState<boolean | null>(null);
+  /** The family's plan and today's use (free at launch; plans are changed in the database). */
+  const { plan } = usePlan(household.id);
+  const count = (k: 'photo' | 'audio' | 'prompt') => {
+    const limit = plan?.limits[k];
+    return limit == null ? String(plan?.used[k] ?? 0) : `${plan?.used[k] ?? 0}/${limit}`;
+  };
   const [email, setEmail] = useState('');
   const setDevice = useAppStore((s) => s.setDevice);
   const setRole = useAppStore((s) => s.setRole);
@@ -411,7 +418,15 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
               <HandCaption>{t('COMPTE')}</HandCaption>
               <View style={styles.group}>
                 {email ? <Row first icon="✉️" title={email} /> : null}
-                <Row first={!email} title={t('Se déconnecter')} danger onPress={onSignOut} />
+                {plan ? (
+                  <Row
+                    icon="⭐"
+                    first={!email}
+                    title={t('Forfait {name}', { name: t(plan.name) })}
+                    sub={t('Aujourd’hui : {p} photos · {a} messages vocaux · {q} demandes', { p: count('photo'), a: count('audio'), q: count('prompt') })}
+                  />
+                ) : null}
+                <Row first={!email && !plan} title={t('Se déconnecter')} danger onPress={onSignOut} />
               </View>
               <View style={styles.group}>
                 <Row first icon="📄" title={t('Conditions d’utilisation')} onPress={() => router.push('/terms')} />

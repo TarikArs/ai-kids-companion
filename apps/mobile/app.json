@@ -88,6 +88,14 @@
         "projectId": "8417a1ec-c6f3-4c0e-9f33-87ae5f8ed387"
       }
     },
-    "owner": "tsinov"
+    "owner": "tsinov",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/8417a1ec-c6f3-4c0e-9f33-87ae5f8ed387",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }
