@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
@@ -10,7 +11,8 @@ WebBrowser.maybeCompleteAuthSession();
 
 /** Link back into the app: https://<site>/path on web, kidscompanion://path (or exp://…/--/path in Expo Go) on phones. */
 export function authRedirect(path: 'auth-callback' | 'reset-password'): string {
-  if (Platform.OS === 'web') return `${(globalThis as any).location?.origin ?? ''}/${path}`;
+  // the web app lives under /app (app.json experiments.baseUrl); the marketing site is at /
+  if (Platform.OS === 'web') return `${(globalThis as any).location?.origin ?? ''}${Constants.expoConfig?.experiments?.baseUrl ?? ''}/${path}`;
   return Linking.createURL(path);
 }
 

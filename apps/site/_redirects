@@ -1,0 +1,2 @@
+# Cloudflare Pages / Netlify: the app is one page; every /app/... address opens it (files that exist are served first).
+/app/*  /app/index.html  200

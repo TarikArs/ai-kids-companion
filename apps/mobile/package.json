@@ -49,7 +49,8 @@
     "web": "expo start --web --port 19473",
     "lint": "expo lint",
     "update:preview": "eas update --channel preview --environment preview",
-    "update:production": "eas update --channel production --environment production"
+    "update:production": "eas update --channel production --environment production",
+    "build:web": "bash ../../scripts/build-web.sh"
   },
   "private": true
 }

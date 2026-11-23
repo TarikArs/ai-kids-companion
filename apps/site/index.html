@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- SEO: title, description, canonical, hreflang, Open Graph, JSON-LD are written here by build.mjs -->
+<!--SEO-->
+<title>Cahio — aide aux devoirs avec Silia, pour l’école primaire</title>
+<meta name="theme-color" content="#FFD23F">
+<link rel="icon" href="/favicon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Fredoka:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Fredoka:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="desk">
+<a class="skip" href="#main" data-i18n="skip">Aller au contenu</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="/" aria-label="Cahio">
+      <img src="/icon.png" alt="" width="40" height="40">
+      <span>Cahio</span>
+    </a>
+    <nav class="nav" aria-label="Menu">
+      <a href="#comment" data-i18n="nav.how">Comment ça marche</a>
+      <a href="#parents" data-i18n="nav.parents">Pour les parents</a>
+      <a href="#tarifs" data-i18n="nav.pricing">Tarifs</a>
+      <a href="#telecharger" data-i18n="nav.download">Télécharger</a>
+      <a href="#faq" data-i18n="nav.faq">Questions</a>
+    </nav>
+    <div class="top-actions">
+      <nav class="langs" aria-label="Langue / Language">
+        <a href="/" hreflang="fr" lang="fr" data-lang="fr">FR</a>
+        <a href="/en/" hreflang="en" lang="en" data-lang="en">EN</a>
+        <a href="/ar/" hreflang="ar" lang="ar" data-lang="ar">ع</a>
+      </nav>
+      <a class="chunky cy btn-sm" href="/app" data-i18n="cta.open">Ouvrir l’app</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- HERO -->
+  <section class="hero wrap">
+    <div class="hero-text">
+      <p class="hand kicker" data-i18n="hero.kicker">Pour les enfants de l’école primaire</p>
+      <h1 data-i18n="hero.title">Les devoirs, avec une amie qui regarde le cahier.</h1>
+      <p class="lead" data-i18n="hero.lead">Pose le téléphone au-dessus du cahier. Silia lit la page, vérifie les réponses et explique, à voix haute, sur la télé, la tablette ou l’ordinateur.</p>
+      <div class="hero-cta">
+        <a class="chunky cy btn-lg" href="/app" data-i18n="cta.try">Essayer gratuitement</a>
+        <a class="chunky cw btn-lg" href="#comment" data-i18n="cta.how">Comment ça marche</a>
+      </div>
+      <p class="small soft" data-i18n="hero.note">Gratuit · sans publicité · dans le navigateur, sur Android et Android TV</p>
+    </div>
+
+    <!-- the Board, drawn: her page on the left, Silia on the right -->
+    <div class="hero-art" aria-hidden="true">
+      <div class="binder mock">
+        <div class="lined mock-page">
+          <div class="card mock-head"><span class="num">2</span> <span class="w7" data-i18n="mock.title">Soustractions posées</span></div>
+          <div class="mock-lines">
+            <p><span class="mark-ok">✓</span> 703 − 248 = 455</p>
+            <p><span class="mark-ko">✗</span> 612 − 375 = <s>347</s> <span class="hand">237</span></p>
+            <p><span class="mark-q">?</span> 900 − 456 = ……</p>
+          </div>
+        </div>
+        <div class="spine"><div class="ring"></div><div class="ring"></div><div class="ring"></div></div>
+        <div class="graph mock-right">
+          <div class="sticky sy speech">
+            <div class="washi" style="background-color:#FFB4A2"></div>
+            <span data-i18n="mock.say">Presque ! Regarde les dizaines du 2ᵉ calcul : il faut emprunter. Tu réessaies ?</span>
+          </div>
+          <img class="silia" src="/silia.svg" alt="">
+        </div>
+      </div>
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="guide"></div>
+          <span class="eye"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2D3142" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+        </div>
+        <span class="label phone-label" data-i18n="mock.camera">Caméra</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section id="comment" class="section">
+    <div class="wrap">
+      <h2><span class="hand underline" data-i18n="how.title">Comment ça marche</span></h2>
+      <ol class="steps">
+        <li class="card step">
+          <div class="tape"></div>
+          <span class="step-n">1</span>
+          <h3 data-i18n="how.1.t">Le téléphone devient la caméra</h3>
+          <p data-i18n="how.1.p">Pose-le sur un support, au-dessus du cahier. Le cadre jaune montre ce que Silia verra.</p>
+        </li>
+        <li class="card step">
+          <div class="tape"></div>
+          <span class="step-n">2</span>
+          <h3 data-i18n="how.2.t">« Silia, regarde »</h3>
+          <p data-i18n="how.2.p">Un appui : elle lit la page, repère les exercices et demande par lequel on commence.</p>
+        </li>
+        <li class="card step">
+          <div class="tape"></div>
+          <span class="step-n">3</span>
+          <h3 data-i18n="how.3.t">Elle vérifie et explique</h3>
+          <p data-i18n="how.3.p">Sur le Tableau (télé, tablette ou ordinateur), elle coche, guide et explique, à voix haute. Un seul téléphone suffit aussi.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="section graph-band">
+    <div class="wrap">
+      <h2><span class="hand underline" data-i18n="feat.title">Ce que Silia fait</span></h2>
+      <div class="notes">
+        <article class="sticky sy note">
+          <h3 data-i18n="feat.1.t">Vérifie ligne par ligne</h3>
+          <p data-i18n="feat.1.p">✓ et ✗ sur chaque réponse, avec un indice quand c’est faux, sans donner la réponse tout de suite.</p>
+        </article>
+        <article class="sticky sb note">
+          <h3 data-i18n="feat.2.t">Explique avec l’exemple</h3>
+          <p data-i18n="feat.2.p">Elle part de l’exemple imprimé sur la page, puis on résout ensemble, pas à pas.</p>
+        </article>
+        <article class="sticky sp note">
+          <h3 data-i18n="feat.3.t">Exercice similaire</h3>
+          <p data-i18n="feat.3.p">Un nouvel exercice du même type pour s’entraîner, affiché au tableau.</p>
+        </article>
+        <article class="sticky sg note">
+          <h3 data-i18n="feat.4.t">Parler ou écrire</h3>
+          <p data-i18n="feat.4.p">L’enfant répond à voix haute ou au clavier. Silia l’écoute comme une maîtresse.</p>
+        </article>
+        <article class="sticky sy note">
+          <h3 data-i18n="feat.5.t">Plusieurs langues</h3>
+          <p data-i18n="feat.5.p">Français, anglais, arabe et darija : Silia parle la langue choisie par le parent.</p>
+        </article>
+        <article class="sticky sb note">
+          <h3 data-i18n="feat.6.t">Sur la télé</h3>
+          <p data-i18n="feat.6.p">Le Tableau s’affiche en grand sur une télé Android, une tablette ou un navigateur.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- PARENTS -->
+  <section id="parents" class="section">
+    <div class="wrap parents">
+      <div class="lined card page-card">
+        <h2 class="in-page" data-i18n="par.title">Les parents gardent la main</h2>
+        <ul class="checks">
+          <li data-i18n="par.1">Un bilan après chaque séance : ce qui est réussi, ce qui reste à revoir.</li>
+          <li data-i18n="par.2">Vous choisissez la langue de Silia, sa voix, et si le bouton « Solution » est visible.</li>
+          <li data-i18n="par.3">Les photos, ce que l’enfant dit et les messages sont supprimés après 30 jours. La voix n’est pas gardée.</li>
+          <li data-i18n="par.4">Pas de publicité. Aucune donnée vendue.</li>
+          <li data-i18n="par.5">Supprimez le compte et toutes les données quand vous voulez, depuis les réglages.</li>
+        </ul>
+      </div>
+      <aside class="sticky sp ai-note">
+        <div class="washi" style="background-color:#B9D7FF"></div>
+        <p class="hand ai-head" data-i18n="ai.head">À savoir</p>
+        <p data-i18n="ai.p">Silia est une IA. Elle peut mal lire une photo ou se tromper. C’est une aide aux devoirs : elle ne remplace ni l’enseignant ni le parent. Vérifiez ses corrections.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section id="tarifs" class="section graph-band">
+    <div class="wrap">
+      <h2><span class="hand underline" data-i18n="price.title">Tarifs</span></h2>
+      <div class="plans">
+        <article class="card plan plan-on">
+          <div class="tape"></div>
+          <h3 data-i18n="price.free">Gratuit</h3>
+          <p class="price">0 $</p>
+          <ul>
+            <li data-i18n="price.free.1">15 photos de devoirs par jour</li>
+            <li data-i18n="price.free.2">25 messages vocaux par jour</li>
+            <li data-i18n="price.free.3">40 demandes d’aide par jour</li>
+            <li data-i18n="price.all">Toutes les fonctions</li>
+          </ul>
+          <a class="chunky cy" href="/app" data-i18n="cta.start">Commencer</a>
+        </article>
+        <article class="card plan">
+          <span class="label soon" data-i18n="price.soon">Bientôt</span>
+          <h3>Plus</h3>
+          <p class="price">8 $ <span class="per" data-i18n="price.month">/ mois</span></p>
+          <ul>
+            <li data-i18n="price.plus.1">150 photos de devoirs par jour</li>
+            <li data-i18n="price.plus.2">250 messages vocaux par jour</li>
+            <li data-i18n="price.plus.3">400 demandes d’aide par jour</li>
+            <li data-i18n="price.all">Toutes les fonctions</li>
+          </ul>
+          <span class="chunky cw disabled" aria-disabled="true" data-i18n="price.soon">Bientôt</span>
+        </article>
+      </div>
+      <p class="small soft center" data-i18n="price.note">Les limites comptent par famille et par jour.</p>
+    </div>
+  </section>
+
+  <!-- DOWNLOAD -->
+  <section id="telecharger" class="section">
+    <div class="wrap">
+      <h2><span class="hand underline" data-i18n="dl.title">Télécharger Cahio</span></h2>
+      <div class="downloads">
+        <article class="card dl dl-main">
+          <div class="tape"></div>
+          <div class="dl-icons" aria-hidden="true">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#2D3142" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+            <svg width="52" height="44" viewBox="0 0 28 24" fill="none" stroke="#2D3142" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="24" height="15" rx="2"/><path d="M10 22h8M14 18v4"/></svg>
+          </div>
+          <h3 data-i18n="dl.play.t">Android et Android TV</h3>
+          <p data-i18n="dl.play.p">La même application sur le téléphone (la caméra) et sur la télé (le Tableau).</p>
+          <!--PLAY-BADGE--><a class="chunky cy btn-lg dl-btn" href="https://play.google.com/store/apps/details?id=com.tarikars.kidscompanion" rel="noopener">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2D3142" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+            <span data-i18n="dl.play.btn">Télécharger sur Google Play</span>
+          </a><!--/PLAY-BADGE-->
+        </article>
+        <article class="card dl">
+          <div class="dl-icons" aria-hidden="true">
+            <svg width="48" height="44" viewBox="0 0 26 24" fill="none" stroke="#2D3142" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="22" height="18" rx="2"/><path d="M2 8h22M6 5.5h.01M9 5.5h.01"/></svg>
+          </div>
+          <h3 data-i18n="dl.web.t">Dans le navigateur</h3>
+          <p data-i18n="dl.web.p">Sur un ordinateur, une tablette ou un iPhone : rien à installer.</p>
+          <a class="chunky cw btn-lg dl-btn" href="/app" data-i18n="cta.open">Ouvrir l’app</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" class="section">
+    <div class="wrap faq">
+      <h2><span class="hand underline" data-i18n="faq.title">Questions</span></h2>
+      <details class="card qa">
+        <summary data-i18n="faq.1.q">Pour quel âge ?</summary>
+        <p data-i18n="faq.1.a">Pour les enfants de l’école primaire. Le parent crée le compte et relie les appareils.</p>
+      </details>
+      <details class="card qa">
+        <summary data-i18n="faq.2.q">De quoi ai-je besoin ?</summary>
+        <p data-i18n="faq.2.a">Un téléphone pour la caméra et un écran pour le Tableau (télé Android, tablette ou ordinateur avec un navigateur). Un seul téléphone fonctionne aussi.</p>
+      </details>
+      <details class="card qa">
+        <summary data-i18n="faq.3.q">Quels devoirs ?</summary>
+        <p data-i18n="faq.3.a">Les exercices du cahier ou du fichier : calcul, lecture, vocabulaire, conjugaison, compréhension… Silia lit la page photographiée.</p>
+      </details>
+      <details class="card qa">
+        <summary data-i18n="faq.4.q">Silia donne-t-elle les réponses ?</summary>
+        <p data-i18n="faq.4.a">Non, elle guide d’abord avec des indices. Le parent peut activer un bouton « Solution » s’il le souhaite.</p>
+      </details>
+      <details class="card qa">
+        <summary data-i18n="faq.5.q">Que devient la photo du cahier ?</summary>
+        <p data-i18n="faq.5.a">Elle sert à lire la page, puis elle est supprimée automatiquement après 30 jours. Voir la politique de confidentialité.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- LAST CALL -->
+  <section class="section">
+    <div class="wrap">
+      <div class="final">
+        <img src="/silia.svg" alt="" class="final-silia">
+        <div class="sticky sy final-note">
+          <p class="final-title" data-i18n="final.t">Prêt pour les devoirs de ce soir ?</p>
+          <a class="chunky cy btn-lg" href="/app" data-i18n="cta.try">Essayer gratuitement</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-row">
+    <p>© <span id="year">2026</span> Due Intelegence · Cahio</p>
+    <nav class="foot-links" aria-label="Liens">
+      <a href="/privacy" data-i18n="foot.privacy">Confidentialité</a>
+      <a href="/terms" data-i18n="foot.terms">Conditions d’utilisation</a>
+      <a href="/app" data-i18n="foot.delete">Supprimer mon compte</a>
+      <a href="mailto:aintelegence@kids.com" data-i18n="foot.contact">Contact</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="/main.js"></script>
+</body>
+</html>

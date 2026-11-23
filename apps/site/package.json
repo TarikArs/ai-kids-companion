@@ -1,0 +1,5 @@
+{
+  "name": "@hc/site",
+  "private": true,
+  "description": "Cahio marketing site (static: index.html, styles.css, main.js). Built with scripts/build-web.sh."
+}

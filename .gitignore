@@ -11,3 +11,15 @@ supabase/.branches/
 experiments/m0-handwriting-test/photos/*
 !experiments/m0-handwriting-test/photos/.gitkeep
 .DS_Store
+
+# Cloudflare wrangler (local dev server cache and state, anywhere in the repo)
+.wrangler/
+.dev.vars
+# other hosts' local folders
+.vercel/
+.netlify/
+# local AI-assistant settings (shared settings.json stays tracked)
+.claude/settings.local.json
+# TypeScript build cache
+*.tsbuildinfo
+apps/mobile/public/e2e/
