@@ -4,5 +4,10 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "scripts": {
+    "dev:site": "node apps/site/dev.mjs",
+    "dev:app": "npm --workspace apps/mobile exec -- expo start --web --port 19473",
+    "build:web": "bash scripts/build-web.sh"
+  }
 }

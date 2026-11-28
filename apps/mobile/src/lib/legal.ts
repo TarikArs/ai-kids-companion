@@ -40,6 +40,7 @@ const PRIVACY_FR: LegalDoc = {
         'Devoirs : les photos de la page prises dans l’application quand l’enfant appuie sur « Silia, regarde ».',
         'Ce que l’enfant dit ou écrit à Silia : la voix est envoyée pour être transformée en texte, puis seul le texte est gardé. Nous ne gardons pas l’enregistrement de la voix.',
         'Ce que Silia répond : messages, corrections, explications, exercices similaires.',
+        'Signalements : quand un message est signalé (par vous, par l’enfant ou par notre contrôle automatique des contenus inappropriés), le message et le motif.',
         'Bilans de séance : date, durée, nombre de réponses justes et à revoir, court texte pour le parent.',
         'Données techniques : temps de réponse, erreurs, modèle utilisé, signaux de qualité (par exemple « l’enfant a corrigé la lecture »).',
         'Nous ne collectons pas : la position, les contacts, les photos de la galerie, des données de publicité.',
@@ -71,7 +72,7 @@ const PRIVACY_FR: LegalDoc = {
     {
       h: '7. Combien de temps',
       p: [
-        `Photos, ce que l’enfant a dit ou écrit, messages de Silia et données techniques : supprimés automatiquement après ${RETENTION_DAYS} jours.`,
+        `Photos, ce que l’enfant a dit ou écrit, messages de Silia, signalements et données techniques : supprimés automatiquement après ${RETENTION_DAYS} jours.`,
         'Compte, profil de l’enfant, réglages et bilans de séance : gardés tant que le compte existe.',
         'Quand le parent supprime le compte, toutes les données de la famille sont supprimées. Les sauvegardes de notre hébergeur sont effacées selon leur cycle normal.',
       ],
@@ -133,6 +134,7 @@ const PRIVACY_EN: LegalDoc = {
         'Homework: the photos of the page taken in the app when the child presses “Silia, look”.',
         'What the child says or types to Silia: the voice is sent to be turned into text, then only the text is kept. We do not keep the voice recording.',
         'What Silia answers: messages, corrections, explanations, similar exercises.',
+        'Reports: when a message is reported (by you, the child or our automatic check for inappropriate content), the message and the reason.',
         'Session summaries: date, duration, number of right answers and answers to review, a short text for the parent.',
         'Technical data: response times, errors, model used, quality signals (for example “the child corrected the reading”).',
         'We do not collect: location, contacts, photos from the gallery, advertising data.',
@@ -164,7 +166,7 @@ const PRIVACY_EN: LegalDoc = {
     {
       h: '7. How long',
       p: [
-        `Photos, what the child said or typed, Silia’s messages and technical data: deleted automatically after ${RETENTION_DAYS} days.`,
+        `Photos, what the child said or typed, Silia’s messages, reports and technical data: deleted automatically after ${RETENTION_DAYS} days.`,
         'Account, child profile, settings and session summaries: kept while the account exists.',
         'When the parent deletes the account, all the family’s data is deleted. Our host’s backups are overwritten on their normal cycle.',
       ],

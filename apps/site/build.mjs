@@ -112,7 +112,10 @@ function home(lang) {
     );
   }
   const legalBase = lang === 'en' ? '/en' : ''; // the Arabic site links to the French texts (no Arabic version yet)
-  html = html.replace('href="/privacy"', `href="${legalBase}/privacy"`).replace('href="/terms"', `href="${legalBase}/terms"`);
+  html = html
+    .replace('href="/privacy"', `href="${legalBase}/privacy"`)
+    .replace('href="/terms"', `href="${legalBase}/terms"`)
+    .replace('href="/delete-account"', `href="${legalBase}/delete-account"`);
   return html;
 }
 
@@ -150,12 +153,69 @@ ${body}
 `;
 }
 
+/** /delete-account: how a parent deletes the account and all data from the web (Google Play asks for this page). */
+const DELETE = {
+  fr: {
+    title: 'Supprimer votre compte Cahio',
+    intro: 'Vous pouvez supprimer votre compte Cahio et toutes les données de votre famille à tout moment, sans installer l’application.',
+    steps: [
+      'Ouvrez la page de suppression ci-dessous.',
+      'Connectez-vous avec le compte parent (e-mail et mot de passe).',
+      'Confirmez : le compte est supprimé tout de suite.',
+    ],
+    what: 'Ce qui est supprimé : le compte parent, les enfants, les photos des devoirs, ce que l’enfant a dit ou écrit, les messages de Silia, les bilans et les appareils reliés. Rien n’est gardé.',
+    alt: 'Dans l’application : Réglages → Supprimer mon compte. Sans accès au compte, écrivez-nous à',
+    button: 'Supprimer mon compte',
+  },
+  en: {
+    title: 'Delete your Cahio account',
+    intro: 'You can delete your Cahio account and all your family’s data at any time, without installing the app.',
+    steps: ['Open the deletion page below.', 'Sign in with the parent account (email and password).', 'Confirm: the account is deleted right away.'],
+    what: 'What is deleted: the parent account, the children, homework photos, what the child said or typed, Silia’s messages, summaries and linked devices. Nothing is kept.',
+    alt: 'In the app: Settings → Delete my account. If you cannot access the account, write to us at',
+    button: 'Delete my account',
+  },
+};
+function deletePage(lang) {
+  const d = DELETE[lang];
+  const path = lang === 'en' ? '/en/delete-account' : '/delete-account';
+  const body = [
+    `<a class="back" href="${PATH[lang]}">${esc(META[lang].back)}</a>`,
+    `<h1>${esc(d.title)}</h1>`,
+    `<p>${esc(d.intro)}</p>`,
+    `<ol>${d.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`,
+    `<p><a class="chunky cy" href="/app/delete-account">${esc(d.button)}</a></p>`,
+    `<p>${esc(d.what)}</p>`,
+    `<p class="soft">${esc(d.alt)} <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.</p>`,
+  ].join('\n');
+  return `<!doctype html>
+<html lang="${lang}" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(d.title)}</title>
+<meta name="theme-color" content="#FFD23F">
+${seoHead(lang, path, { fr: '/delete-account', en: '/en/delete-account' }, d.title, d.intro, null)}
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="desk">
+<main class="wrap"><article class="card lined legal">
+${body}
+</article></main>
+</body>
+</html>
+`;
+}
+
 // pages
 for (const lang of LANGS) write(`${PATH[lang].slice(1)}index.html`, home(lang));
 for (const kind of ['privacy', 'terms']) {
   write(`${kind}/index.html`, legalPage(kind, 'fr'));
   write(`en/${kind}/index.html`, legalPage(kind, 'en'));
 }
+write('delete-account/index.html', deletePage('fr'));
+write('en/delete-account/index.html', deletePage('en'));
 
 // static files
 for (const f of ['styles.css', 'main.js', 'silia.svg', 'icon.png', 'favicon.png', 'og.png', '_redirects', 'vercel.json']) {
@@ -173,7 +233,7 @@ for (const lang of LANGS) {
 }
 
 // sitemap (with the language versions of each page) and robots
-const groups = [PATH, { fr: '/privacy', en: '/en/privacy' }, { fr: '/terms', en: '/en/terms' }];
+const groups = [PATH, { fr: '/privacy', en: '/en/privacy' }, { fr: '/terms', en: '/en/terms' }, { fr: '/delete-account', en: '/en/delete-account' }];
 const urls = groups.flatMap((g) =>
   Object.values(g).map(
     (p) => `  <url>

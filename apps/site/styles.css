@@ -219,5 +219,7 @@ h3 { font-size: 22px; font-weight: 700; }
 .legal h1 { font-size: clamp(30px, 4vw, 42px); margin-bottom: 6px; }
 .legal h2 { text-align: start; font-size: 22px; margin: 28px 0 6px; }
 .legal p { margin: 0 0 10px; line-height: 1.6; }
+.legal ol { margin: 0 0 16px; padding-inline-start: 22px; line-height: 1.7; }
+.legal .chunky { margin: 6px 0 10px; }
 .legal .back { display: inline-block; margin-bottom: 18px; font-weight: 600; }
 @media (max-width: 640px) { .legal { padding: 22px 16px 18px 40px; margin-top: 24px; } }

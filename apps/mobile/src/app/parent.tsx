@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
+import { gatePassed, markGatePassed, ParentGate } from '@/components/parent-gate';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { ParentHome, type Household } from '@/features/parent/home';
 import { Setup } from '@/features/parent/setup';
@@ -20,6 +21,19 @@ export default function Parent() {
   const [error, setError] = useState('');
 
   const signedInParent = !!session && !session.user.is_anonymous;
+  const role = useAppStore((s) => s.role);
+  // Parental gate: an already signed-in parent area opens only after a question a child cannot answer; signing in
+  // here (password or Google) counts as passing it.
+  const [gateOk, setGateOk] = useState(gatePassed);
+  const wasSignedIn = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (session === undefined) return;
+    if (wasSignedIn.current === false && signedInParent) {
+      markGatePassed();
+      setGateOk(true);
+    }
+    wasSignedIn.current = signedInParent;
+  }, [session, signedInParent]);
 
   const loadHousehold = useCallback(async () => {
     setError('');
@@ -49,6 +63,17 @@ export default function Parent() {
 
   if (session === undefined) return <Loading />;
   if (!signedInParent) return <SignIn onBack={changeRole} />;
+  if (!gateOk) {
+    return (
+      <Screen center>
+        <ParentGate
+          onPass={() => setGateOk(true)}
+          // the parent's own phone (role « parent ») has nowhere else to go: no cancel there
+          onCancel={role === 'parent' ? undefined : () => (router.canGoBack() ? router.back() : router.replace('/'))}
+        />
+      </Screen>
+    );
+  }
   if (household === undefined) return <Loading error={error} onRetry={loadHousehold} />;
   if (household === null) return <Setup onDone={loadHousehold} />;
   return <ParentHome household={household} onSignOut={signOut} onChanged={loadHousehold} />;

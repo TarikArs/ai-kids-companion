@@ -18,6 +18,7 @@ import { logTurn, makeLog } from '../_shared/log.ts';
 import { decide, looksLikeCommand, quickIntent } from '../_shared/intent.ts';
 import { classify, execute, loadFocus, type HelpCtx } from '../_shared/help.ts';
 import { latestSnapshot, pageContext, pageText, type PageContext } from '../_shared/page.ts';
+import { autoReport, moderate, safeLine } from '../_shared/moderation.ts';
 import { limitMessage, useQuota } from '../_shared/quota.ts';
 import { admin, getCaller, isHouseholdMember } from '../_shared/supabase.ts';
 import { phrasePath, speechUrl, lastTtsError } from '../_shared/tts.ts';
@@ -158,6 +159,16 @@ Deno.serve(async (req) => {
     if (!transcript) {
       send('tutor.say', { message_id: crypto.randomUUID(), kind: 'system', text: '', language, annotations: [] });
       return json({ mode: 'empty', transcript, note: `transcription vide (${audio.byteLength} octets reçus)`, ms: Date.now() - started });
+    }
+
+    // What she said goes through the moderation check first: flagged words never reach the tutor model; Silia brings
+    // the talk back to the homework and the parent sees an alert in the app.
+    const mod = await moderate(transcript);
+    if (mod.flagged) {
+      log('moderation', { categories: mod.categories });
+      await autoReport(session.household_id, session.id, 'moderation_child', transcript, mod.categories);
+      send('tutor.say', { message_id: crypto.randomUUID(), kind: 'system', text: safeLine(language), language, annotations: [] });
+      return json({ mode: 'moderated', transcript, ms: Date.now() - started });
     }
 
     // "Répète avec moi : dormait" -> she says the word: confirmed in code, no AI.

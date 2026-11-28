@@ -42,8 +42,16 @@ import { applyFamilyLang, t } from '@/lib/i18n';
 
 // Photos are taken ONLY when Lina presses « Silia, regarde » (here or on the Board). 1536 px: pencil digits stay readable.
 const MAX_SIDE = 1536;
-/** The dashed page guide on screen: only what is inside it is sent (side margins in px, top/bottom in screen fractions). */
+/**
+ * The dashed page guide on screen: only what is inside it is sent. It takes all the height between the top bar and
+ * the buttons (measured on screen, so it grows when the exercise card is not shown); these fractions are only used
+ * until the first measure.
+ */
 const GUIDE = { side: 24, top: 0.13, bottom: 0.37 };
+/** Space kept between the guide and the bars above and below it (px). */
+const GUIDE_GAP = 12;
+/** The guide in screen px: distance from the top, and from the bottom. */
+type GuidePx = { top: number; bottom: number };
 
 /** The help tiles of the exercise card (Solution only when the parent turned it on). */
 const HELP_TILES: { action: 'explain' | 'solve' | 'similar' | 'solution'; label: string; icon: IconName; color: Crayon }[] = [
@@ -62,15 +70,15 @@ type Box = { x: number; y: number; w: number; h: number };
  * guide is mapped back through the same scale and offset. null = unknown screen size or the photo is not in the
  * screen's orientation: the whole photo is sent rather than a wrong crop.
  */
-function guideCrop(photoW: number, photoH: number, screenW: number, screenH: number): Box | null {
+function guideCrop(photoW: number, photoH: number, screenW: number, screenH: number, g: GuidePx | null): Box | null {
   if (!screenW || !screenH || photoW > photoH !== screenW > screenH) return null;
   const scale = Math.max(screenW / photoW, screenH / photoH);
   const offX = (photoW * scale - screenW) / 2;
   const offY = (photoH * scale - screenH) / 2;
   const left = GUIDE.side;
   const right = screenW - GUIDE.side;
-  const top = screenH * GUIDE.top;
-  const bottom = screenH * (1 - GUIDE.bottom);
+  const top = g ? g.top : screenH * GUIDE.top;
+  const bottom = g ? screenH - g.bottom : screenH * (1 - GUIDE.bottom);
   const mx = (right - left) * CROP_MARGIN;
   const my = (bottom - top) * CROP_MARGIN;
   const x0 = Math.max(0, Math.round((left - mx + offX) / scale));
@@ -167,6 +175,17 @@ export default function Camera() {
   ).current;
   /** Screen size of the camera view: maps the page guide onto the photo. */
   const screenRef = useRef({ w: 0, h: 0 });
+  /** Where the top bar ends and the buttons start (px), measured on screen: the guide fills the space between. */
+  const [bars, setBars] = useState<{ topEnd: number | null; bottomStart: number | null; h: number }>({ topEnd: null, bottomStart: null, h: 0 });
+  const guide: GuidePx | null =
+    bars.topEnd !== null && bars.bottomStart !== null && bars.h > 0 && bars.bottomStart - bars.topEnd > 160
+      ? { top: bars.topEnd + GUIDE_GAP, bottom: bars.h - bars.bottomStart + GUIDE_GAP }
+      : null;
+  /** Read when the photo is cropped (same area as the one drawn). */
+  const guideRef = useRef<GuidePx | null>(null);
+  guideRef.current = guide;
+  const gTop = guide ? guide.top : `${GUIDE.top * 100}%`;
+  const gBottom = guide ? guide.bottom : `${GUIDE.bottom * 100}%`;
   const [session, setSession] = useState<HomeworkSession | null>(null);
   /** The photo just taken, frozen on screen with the scan while Silia reads it. */
   const [looking, setLooking] = useState<string | null>(null);
@@ -296,7 +315,7 @@ export default function Camera() {
           log('camera', 'photo: saved sideways, turned to match the screen');
         }
         const context = ImageManipulator.manipulate(base);
-        const crop = guideCrop(base.width, base.height, screenRef.current.w, screenRef.current.h);
+        const crop = guideCrop(base.width, base.height, screenRef.current.w, screenRef.current.h, guideRef.current);
         if (crop) context.crop({ originX: crop.x, originY: crop.y, width: crop.w, height: crop.h });
         else log('camera', 'photo: full image (guide area unknown)');
         const outW = crop?.w ?? base.width;
@@ -532,6 +551,8 @@ export default function Camera() {
       style={styles.root}
       onLayout={(e) => {
         screenRef.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height };
+        const h = e.nativeEvent.layout.height;
+        setBars((b) => (b.h === h ? b : { ...b, h }));
       }}
     >
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" zoom={zoom} animateShutter={false} onCameraReady={() => setReady(true)} />
@@ -539,11 +560,11 @@ export default function Camera() {
       {/* Guide: the whole page must be inside. Around it the picture is darkened: only what is in the frame is sent. */}
       {session && !looking ? (
         <>
-          <View style={[styles.shade, { top: 0, left: 0, right: 0, height: `${GUIDE.top * 100}%` }]} pointerEvents="none" />
-          <View style={[styles.shade, { bottom: 0, left: 0, right: 0, height: `${GUIDE.bottom * 100}%` }]} pointerEvents="none" />
-          <View style={[styles.shade, { top: `${GUIDE.top * 100}%`, bottom: `${GUIDE.bottom * 100}%`, left: 0, width: GUIDE.side }]} pointerEvents="none" />
-          <View style={[styles.shade, { top: `${GUIDE.top * 100}%`, bottom: `${GUIDE.bottom * 100}%`, right: 0, width: GUIDE.side }]} pointerEvents="none" />
-          <View style={styles.guide} pointerEvents="none" />
+          <View style={[styles.shade, { top: 0, left: 0, right: 0, height: gTop }]} pointerEvents="none" />
+          <View style={[styles.shade, { bottom: 0, left: 0, right: 0, height: gBottom }]} pointerEvents="none" />
+          <View style={[styles.shade, { top: gTop, bottom: gBottom, left: 0, width: GUIDE.side }]} pointerEvents="none" />
+          <View style={[styles.shade, { top: gTop, bottom: gBottom, right: 0, width: GUIDE.side }]} pointerEvents="none" />
+          <View style={[styles.guide, { top: gTop, bottom: gBottom }]} pointerEvents="none" />
         </>
       ) : null}
       <StatusBar style={looking ? 'dark' : 'light'} />
@@ -583,7 +604,13 @@ export default function Camera() {
         </View>
       ) : null}
       <SafeAreaView style={styles.overlay} pointerEvents="box-none">
-        <View style={styles.topBar}>
+        <View
+          style={styles.topBar}
+          onLayout={(e) => {
+            const end = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
+            setBars((b) => (b.topEnd === end ? b : { ...b, topEnd: end }));
+          }}
+        >
           {/* the state, as a dot (green = Silia waits, yellow = photo sent / paused, red = recording) */}
           {silia === 'busy' || asking || sending ? (
             // a request is on its way (from this phone or the Board): a spinner, the buttons wait for Silia's answer
@@ -603,7 +630,13 @@ export default function Camera() {
           </View>
         </View>
 
-        <View style={styles.bottom}>
+        <View
+          style={styles.bottom}
+          onLayout={(e) => {
+            const start = e.nativeEvent.layout.y;
+            setBars((b) => (b.bottomStart === start ? b : { ...b, bottomStart: start }));
+          }}
+        >
           {showDetails && (status || details) ? <Text style={styles.details}>{[status, details].filter(Boolean).join('\n')}</Text> : null}
 
           {looking ? (

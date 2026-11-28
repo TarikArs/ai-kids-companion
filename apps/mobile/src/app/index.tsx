@@ -190,7 +190,8 @@ export default function Home() {
       )}
 
       {wide ? null : langsEl}
-      <LegalLinks />
+      {/* the sign-in box already shows these links (big screen, signed out): not twice */}
+      {wide && !parentEmail ? null : <LegalLinks />}
     </Screen>
   );
 }

@@ -70,9 +70,9 @@ Deno.serve(async (req) => {
     done.photo_files = await removeFiles('snapshots', await oldObjects('snapshots', before));
 
     // 2. What the child said or typed, Silia's messages, technical logs.
-    for (const table of ['child_utterances', 'tutor_messages', 'turn_logs', 'feedback_signals']) {
+    for (const table of ['child_utterances', 'tutor_messages', 'turn_logs', 'feedback_signals', 'reports']) {
       const { error, count } = await admin.from(table).delete({ count: 'exact' }).lt('created_at', before);
-      if (error) throw new Error(`${table}: ${error.message}`);
+      if (error && !(table === 'reports' && /reports/.test(error.message))) throw new Error(`${table}: ${error.message}`); // reports: no-op before its migration
       done[table] = count ?? 0;
     }
 

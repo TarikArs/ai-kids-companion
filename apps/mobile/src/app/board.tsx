@@ -16,6 +16,7 @@ import { BinderRings, DeskButton, Desk, GraphPaper, IndexTab, Ruler, Washi } fro
 import { Avatar, type AvatarMood, type AvatarReaction } from '@/features/board/avatar';
 import { PracticeBoard, type PracticeView } from '@/features/board/practice-board';
 import { TypingText } from '@/features/board/typing-text';
+import { ReportSheet } from '@/components/report-sheet';
 import { ACTION_LABEL, exerciseName, requestHelp, sendTyped } from '@/lib/exercise';
 import { log } from '@/lib/log';
 import { loadPhrases, pickPhrase } from '@/lib/phrases';
@@ -135,6 +136,8 @@ export default function Board() {
   const [choices, setChoices] = useState<ExerciseChoice[]>([]);
   /** The list of exercises opens in its own window, so the photo and Silia's page keep their room. */
   const [pickOpen, setPickOpen] = useState(false);
+  /** « Signaler » on Silia's note (Google Play: AI content must be reportable in the app). */
+  const [reportOpen, setReportOpen] = useState(false);
   const [suggested, setSuggested] = useState<number | null>(null);
   /** The checked exercise, line by line (or Silia asks for Lina's answer). */
   const [result, setResult] = useState<Result | null>(null);
@@ -1120,6 +1123,18 @@ export default function Board() {
                 {/* what she says: a Post-it taped on the page */}
                 <View style={[styles.speech, compact && styles.speechCompact]}>
                   <Washi color="#FFB4A2" width={compact ? 54 : 80} tilt={4} style={styles.speechTape} />
+                  {/* report what Silia said (wrong or not suitable for a child) */}
+                  {started && !working && bubble !== GREETING ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('Signaler ce message')}
+                      onPress={() => setReportOpen(true)}
+                      hitSlop={10}
+                      style={styles.reportFlag}
+                    >
+                      <Icon name="flag" size={compact ? 14 : 18} color={paper.inkSoft} />
+                    </Pressable>
+                  ) : null}
                   {working && mood !== 'listening' ? (
                     // she is working on it: a spinner and « Je regarde ton exercice… » / « Je réfléchis… »
                     <View style={styles.thinkingRow}>
@@ -1245,6 +1260,14 @@ export default function Board() {
         </Modal>
       ) : null}
 
+      <ReportSheet
+        visible={reportOpen}
+        onClose={() => setReportOpen(false)}
+        message={bubble}
+        householdId={device?.householdId}
+        sessionId={session?.id}
+        source="board"
+      />
       <Modal
         visible={pickOpen && choices.length > 0}
         transparent
@@ -1513,6 +1536,7 @@ const styles = StyleSheet.create({
   },
   speechCompact: { padding: 8, paddingTop: 10 },
   speechTape: { position: 'absolute', top: -12, alignSelf: 'center' },
+  reportFlag: { position: 'absolute', top: 6, right: 8, zIndex: 2, padding: 4, opacity: 0.8 },
   speechText: { ...font.semi, color: paper.ink, fontSize: 24, lineHeight: 32 },
   speechMedium: { fontSize: 20, lineHeight: 27 },
   speechSmall: { fontSize: 18, lineHeight: 24 },

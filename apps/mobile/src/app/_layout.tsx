@@ -3,9 +3,10 @@ import { Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold, Fredoka_700
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { ParentGate } from '@/components/parent-gate';
 import { Button } from '@/components/ui';
 import { openStore, useOtaUpdates, useUpdateRequired } from '@/lib/app-updates';
 import { t } from '@/lib/i18n';
@@ -25,6 +26,8 @@ export default function RootLayout() {
   // New screens arrive over the air; a build too old for the server asks for the store update.
   useOtaUpdates();
   const updateRequired = useUpdateRequired();
+  /** The store link leaves the app: parents only (Google Play Families). */
+  const [storeGate, setStoreGate] = useState(false);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -40,7 +43,15 @@ export default function RootLayout() {
         <Text style={{ fontFamily: 'Fredoka_400Regular', fontSize: 17, color: colors.text, textAlign: 'center', maxWidth: 420 }}>
           {t('Une nouvelle version de Cahio est disponible. Mets l’application à jour pour continuer.')}
         </Text>
-        <Button label={t('Mettre à jour')} onPress={() => void openStore()} />
+        <Button label={t('Mettre à jour')} onPress={() => setStoreGate(true)} />
+        <ParentGate
+          visible={storeGate}
+          onCancel={() => setStoreGate(false)}
+          onPass={() => {
+            setStoreGate(false);
+            void openStore();
+          }}
+        />
       </View>
     );
   }

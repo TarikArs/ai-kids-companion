@@ -11,6 +11,7 @@ import { Avatar } from '@/features/board/avatar';
 import { font, hardShadow, paper } from '@/lib/paper-theme';
 import { StatusBar } from 'expo-status-bar';
 import { Button, ErrorText } from '@/components/ui';
+import { ReportSheet } from '@/components/report-sheet';
 import { useAppStore } from '@/lib/store';
 import { usePlan } from '@/lib/plan';
 import { functionError, supabase } from '@/lib/supabase';
@@ -90,6 +91,22 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
   const [solutionOn, setSolutionOn] = useState<boolean | null>(null);
   /** The family's plan and today's use (free at launch; plans are changed in the database). */
   const { plan } = usePlan(household.id);
+  /** « Signaler ce bilan ». */
+  const [reportSheet, setReportSheet] = useState(false);
+  /** What the moderation check stopped this week (something the child said, or Silia was about to say). */
+  const [alerts, setAlerts] = useState<{ created_at: string; kind: string; message: string }[]>([]);
+  useEffect(() => {
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    supabase
+      .from('reports')
+      .select('created_at, kind, message')
+      .eq('household_id', household.id)
+      .eq('source', 'auto')
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(5)
+      .then(({ data }) => setAlerts((data as typeof alerts | null) ?? []));
+  }, [household.id]);
   const count = (k: 'photo' | 'audio' | 'prompt') => {
     const limit = plan?.limits[k];
     return limit == null ? String(plan?.used[k] ?? 0) : `${plan?.used[k] ?? 0}/${limit}`;
@@ -285,6 +302,27 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
                 <Text style={[styles.chevron, { color: paper.ink }]}>➜</Text>
               </Chunky>
 
+              {alerts.length ? (
+                <View style={[styles.aiCard, styles.alertCard]}>
+                  <Icon name="flag" size={20} color="#D63B30" />
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.aiText}>
+                      {t(
+                        'Cette semaine, {name} a écarté {n} message(s) qui ne convenaient pas à un enfant (dernier : {date}). Parlez-en avec votre enfant si besoin.',
+                        {
+                          name: TUTOR_NAME,
+                          n: alerts.length,
+                          date: longDate(alerts[0].created_at),
+                        },
+                      )}
+                    </Text>
+                    <Text style={styles.sub} numberOfLines={2}>
+                      {alerts[0].kind === 'moderation_child' ? t('Ce que l’enfant a dit :') : t('Réponse retenue :')} « {alerts[0].message} »
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
               {/* Silia is an AI: a help, not the one in charge of the child's learning */}
               <View style={styles.aiCard}>
                 <Icon name="info" size={20} color={paper.ink} />
@@ -313,6 +351,11 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
                       {report.summary.parent_text}
                     </Text>
                     {reportOpen ? <Text style={styles.sub}>{t('Bilan préparé par une IA : il peut contenir des erreurs.')}</Text> : null}
+                    {reportOpen ? (
+                      <Pressable accessibilityRole="button" onPress={() => setReportSheet(true)}>
+                        <Text style={[styles.link, { color: '#B23A2E' }]}>{t('Signaler ce bilan')}</Text>
+                      </Pressable>
+                    ) : null}
                     <Pressable accessibilityRole="button" onPress={() => setReportOpen((v) => !v)}>
                       <Text style={styles.link}>{t(reportOpen ? 'Réduire' : 'Voir le bilan ›')}</Text>
                     </Pressable>
@@ -533,6 +576,13 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
           />
         ) : null}
       </SheetView>
+      <ReportSheet
+        visible={reportSheet}
+        onClose={() => setReportSheet(false)}
+        message={report?.summary.parent_text ?? ''}
+        householdId={household.id}
+        source="parent"
+      />
     </SafeAreaView>
   );
 }
@@ -716,6 +766,7 @@ const styles = StyleSheet.create({
   },
   statValue: { ...font.bold, fontSize: 28 },
   statLabel: { ...font.semi, color: paper.ink, fontSize: 13 },
+  alertCard: { backgroundColor: paper.stickyPink },
   aiCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
