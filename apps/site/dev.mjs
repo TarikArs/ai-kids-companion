@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = mkdtempSync(join(tmpdir(), 'cahio-site-'));
-const PORT = Number(process.env.PORT || 3000);
+let PORT = Number(process.env.PORT || 3000);
 const APP_PORT = Number(process.env.APP_PORT || 19473);
 const LEGAL = join(HERE, '../mobile/src/lib/legal.ts');
 
@@ -64,7 +64,7 @@ const onChange = (_e, file) => {
 watch(HERE, { recursive: true }, onChange);
 if (existsSync(LEGAL)) watch(LEGAL, onChange);
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/__reload') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
@@ -92,8 +92,27 @@ createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   if (type.startsWith('text/html')) return res.end(readFileSync(file, 'utf8').replace('</body>', `${RELOAD}</body>`));
   createReadStream(file).pipe(res);
-}).listen(PORT, async () => {
+});
+
+// Port taken (an older preview still running, another app): try the next ones instead of crashing.
+let tries = 0;
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE' && tries < 20) {
+    console.log(`port ${PORT} is busy, trying ${PORT + 1}…`);
+    tries += 1;
+    PORT += 1;
+    server.listen(PORT);
+  } else {
+    console.error(e.message);
+    process.exit(1);
+  }
+});
+let started = false;
+server.on('listening', async () => {
+  if (started) return;
+  started = true;
   await build();
   console.log(`Site: http://localhost:${PORT}   (saves rebuild and refresh by themselves)`);
-  console.log(`App:  /app goes to http://localhost:${APP_PORT}/app — start it with: cd apps/mobile && npx expo start --web --port ${APP_PORT}`);
+  console.log(`App:  /app goes to http://localhost:${APP_PORT}/app — start it with: npm run dev:app`);
 });
+server.listen(PORT);

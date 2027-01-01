@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git * commit *)",
+      "Bash(git * push *)",
+      "Bash(git * commit)",
+      "Bash(git * push)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh pr review *)",
+      "Bash(gh pr merge *)",
+      "Bash(*supabase db push*)",
+      "Bash(*supabase functions deploy*)",
+      "Bash(*supabase secrets *)",
+      "Bash(*supabase migration repair*)",
+      "Bash(*supabase config push*)",
+      "Bash(*eas build*)",
+      "Bash(*eas update*)",
+      "Bash(*eas submit*)",
+      "Bash(*eas-cli*)",
+      "Bash(*npm run update:*)",
+      "Bash(*wrangler *deploy*)",
+      "Bash(*vercel *)",
+      "Bash(*warm-phrases.sh*)"
+    ],
+    "deny": [
+      "Bash(*supabase db reset*--linked*)",
+      "Bash(*supabase db reset*--db-url*)",
+      "Bash(*supabase projects delete*)"
+    ]
+  }
+}
