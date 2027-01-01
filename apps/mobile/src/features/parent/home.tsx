@@ -1,7 +1,7 @@
 import type { DeviceRole, SessionSummary } from '@hc/shared';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, AppState, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FocusPressable as Pressable } from '@/components/focus-pressable';
@@ -52,13 +52,24 @@ interface Device {
   role: DeviceRole;
   name: string | null;
   created_at: string;
+  last_seen_at: string | null;
 }
 
 interface PairCode {
   code: string;
   role: DeviceRole;
-  expires_at: string;
+  /** When the code was created, on the server's clock: a device of this role linked since then used it. */
+  since: number;
+  /** End of the code, on this phone's clock. */
+  until: number;
+  state: 'waiting' | 'linked' | 'expired';
 }
+
+/** Same as CODE_TTL_MINUTES (functions/pair-device) and the text on the card. */
+const CODE_TTL_MS = 10 * 60_000;
+const PAIR_POLL_MS = 3000;
+/** A check without an answer is given up after this (long enough for a slow connection), so that the next one can run. */
+const PAIR_READ_TIMEOUT_MS = 20_000;
 
 const ROLE: Record<DeviceRole, { title: string; icon: string; hint: string }> = {
   board: { title: 'Tableau', icon: '📺', hint: 'TV ou tablette : Silia parle et montre la page' },
@@ -81,6 +92,8 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
   const [sheet, setSheet] = useState<Sheet>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [pairCode, setPairCode] = useState<PairCode | null>(null);
+  /** The code being created. Cancelled when the card it would replace is closed: it is not shown then. */
+  const pairRequest = useRef<{ role: DeviceRole; cancelled: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [report, setReport] = useState<{ started_at: string; summary: SessionSummary } | null>(null);
@@ -159,20 +172,69 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
     supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? ''));
   }, [household.id]);
 
-  const loadDevices = useCallback(async () => {
-    const { data, error: e } = await supabase
+  /** The linked devices, or null if they could not be read. `quiet`: no error on screen (background checks). */
+  const loadDevices = useCallback(async (quiet = false, signal?: AbortSignal): Promise<Device[] | null> => {
+    let query = supabase
       .from('devices')
-      .select('id, role, name, created_at')
+      .select('id, role, name, created_at, last_seen_at')
       .eq('household_id', household.id)
       .is('revoked_at', null)
       .order('created_at');
-    if (e) setError(e.message);
-    else setDevices(data ?? []);
+    if (signal) query = query.abortSignal(signal);
+    const { data, error: e } = await query;
+    if (e) {
+      if (!quiet) setError(e.message);
+      return null;
+    }
+    const list: Device[] = data ?? [];
+    setDevices(list);
+    return list;
   }, [household.id]);
 
   useEffect(() => {
     loadDevices();
   }, [loadDevices]);
+
+  // While a code is on screen: look for the newly linked device until it appears or the code expires.
+  useEffect(() => {
+    if (pairCode?.state !== 'waiting') return;
+    const { code, role, since, until } = pairCode;
+    let stopped = false;
+    let running = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const finish = (state: 'linked' | 'expired') => setPairCode((p) => (p?.code === code ? { ...p, state } : p));
+    const check = async () => {
+      if (running) return;
+      running = true;
+      clearTimeout(timer);
+      const abort = new AbortController();
+      let giveUp: ReturnType<typeof setTimeout> | undefined;
+      // A race, not only the signal: it does not stop the session refresh that comes before the request.
+      const timeout = new Promise<null>((resolve) => {
+        giveUp = setTimeout(() => {
+          resolve(null);
+          abort.abort();
+        }, PAIR_READ_TIMEOUT_MS);
+      });
+      const list = await Promise.race([loadDevices(true, abort.signal), timeout]);
+      clearTimeout(giveUp);
+      running = false;
+      if (stopped) return;
+      // last_seen_at is written only when a code is claimed, also for a device that keeps its id
+      if (list?.some((d) => d.role === role && Date.parse(d.last_seen_at ?? '') >= since)) return finish('linked');
+      if (Date.now() >= until) return finish('expired');
+      timer = setTimeout(check, PAIR_POLL_MS);
+    };
+    timer = setTimeout(check, PAIR_POLL_MS);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void check();
+    });
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [pairCode, loadDevices]);
 
   /** This phone becomes the Camera (and the Board too with « Un seul téléphone »). « Parent » on the Camera comes back here. */
   function startHomework() {
@@ -204,10 +266,15 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
     setSheet(null);
     setBusy(true);
     setError('');
+    const request = { role, cancelled: false };
+    pairRequest.current = request;
     const { data, error: e } = await supabase.functions.invoke('pair-device', { body: { action: 'create', household_id: household.id, role } });
     setBusy(false);
+    pairRequest.current = null;
+    if (request.cancelled) return;
     if (e) return setError(await functionError(e));
-    setPairCode(data as PairCode);
+    // `since` uses only server times, `until` only this phone's: their clocks may differ.
+    setPairCode({ code: data.code, role, since: Date.parse(data.expires_at) - CODE_TTL_MS, until: Date.now() + CODE_TTL_MS, state: 'waiting' });
   }
 
   async function renameDevice(id: string, name: string) {
@@ -228,6 +295,16 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
   }
 
   const hasCamera = devices.some((d) => d.role === 'camera');
+  const hasBoard = devices.some((d) => d.role === 'board');
+  /** What to do once the device is linked ('' = nothing to add). */
+  const nextStep =
+    pairCode?.role === 'board' && !hasCamera
+      ? 'Maintenant, appuie sur «\u00a0Commencer les devoirs\u00a0» et pose ce téléphone au-dessus du cahier.'
+      : hasCamera && hasBoard
+        ? 'Tout est prêt pour les devoirs.'
+        : pairCode?.role === 'camera' && !hasBoard && soloOn === false
+          ? 'Il manque le Tableau\u00a0: appuie sur «\u00a0Lier un appareil\u00a0», puis «\u00a0Tableau\u00a0».'
+          : '';
   const hour = new Date().getHours();
 
   /** Deletes the parent's account and the family's data (asked twice: it cannot be undone). */
@@ -271,36 +348,61 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
               </View>
 
               {pairCode ? (
-                <View style={[styles.group, styles.codeCard]}>
-                  <Text style={styles.codeLabel}>{t(pairCode.role === 'board' ? 'Sur le Tableau, tape ce code' : 'Sur la Caméra, tape ce code')}</Text>
-                  <Text style={styles.code} selectable>
-                    {pairCode.code.slice(0, 3)} {pairCode.code.slice(3)}
-                  </Text>
-                  <Text style={styles.sub}>{t('Valable 10 minutes, une seule fois.')}</Text>
+                <View style={[styles.group, styles.codeCard, pairCode.state === 'linked' && { backgroundColor: paper.stickyGreen }]}>
+                  {pairCode.state === 'waiting' ? (
+                    <>
+                      <Text style={styles.codeLabel}>{t(pairCode.role === 'board' ? 'Sur le Tableau, tape ce code' : 'Sur la Caméra, tape ce code')}</Text>
+                      <Text style={styles.code} selectable>
+                        {pairCode.code.slice(0, 3)} {pairCode.code.slice(3)}
+                      </Text>
+                      <Text style={styles.sub}>{t('Valable 10 minutes, une seule fois.')}</Text>
+                    </>
+                  ) : null}
+                  {/* stays mounted from one state to the next, so that screen readers announce the change */}
+                  <View aria-live="polite" style={styles.codeStatus}>
+                    {pairCode.state === 'waiting' ? (
+                      <Text style={styles.sub}>{t('J’attends l’autre appareil…')}</Text>
+                    ) : pairCode.state === 'linked' ? (
+                      <>
+                        <Text style={styles.codeLabel}>{t(pairCode.role === 'board' ? '✓ Le Tableau est relié !' : '✓ La Caméra est reliée !')}</Text>
+                        {nextStep ? <Text style={[styles.sub, styles.codeNext]}>{t(nextStep)}</Text> : null}
+                      </>
+                    ) : (
+                      <Text style={styles.codeLabel}>{t('Ce code a expiré.')}</Text>
+                    )}
+                  </View>
+                  <ErrorText>{error}</ErrorText>
+                  {pairCode.state === 'expired' ? <Button label={t('Nouveau code')} onPress={() => addDevice(pairCode.role)} loading={busy} /> : null}
                   <Button
-                    label={t('C’est fait')}
+                    label={t('Fermer')}
+                    variant="light"
                     onPress={() => {
+                      // not another device's code: that one is still wanted
+                      if (pairRequest.current?.role === pairCode.role) pairRequest.current.cancelled = true;
                       setPairCode(null);
-                      loadDevices();
+                      setError('');
+                      loadDevices(true);
                     }}
                   />
                 </View>
               ) : null}
 
-              {/* the one main action */}
-              <Chunky onPress={startHomework} color="yellow" depth={6} radius={20} style={styles.start}>
-                <View style={styles.startIcon}>
-                  <Icon name="camera" size={30} color={paper.ink} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.startTitle}>{t('Commencer les devoirs')}</Text>
-                  <Text style={styles.startSub}>
-                    {child ? t('Avec {name} · ', { name: child.name }) : ''}
-                    {t(soloOn ? 'ce téléphone fait tout' : 'ce téléphone devient la Caméra')}
-                  </Text>
-                </View>
-                <Text style={[styles.chevron, { color: paper.ink }]}>➜</Text>
-              </Chunky>
+              {/* the one main action; hidden while a code waits: leaving this screen would lose the code */}
+              {!pairCode || pairCode.state === 'linked' ? (
+                <Chunky onPress={startHomework} color="yellow" depth={6} radius={20} style={styles.start}>
+                  <View style={styles.startIcon}>
+                    <Icon name="camera" size={30} color={paper.ink} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.startTitle}>{t('Commencer les devoirs')}</Text>
+                    <Text style={styles.startSub}>
+                      {child ? t('Avec {name} · ', { name: child.name }) : ''}
+                      {t(soloOn ? 'ce téléphone fait tout' : 'ce téléphone devient la Caméra')}
+                    </Text>
+                  </View>
+                  <Text style={[styles.chevron, { color: paper.ink }]}>➜</Text>
+                </Chunky>
+              ) : null}
 
               {alerts.length ? (
                 <View style={[styles.aiCard, styles.alertCard]}>
@@ -381,7 +483,7 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
               <Pressable accessibilityRole="button" onPress={() => setSheet({ kind: 'add' })} disabled={busy} style={styles.addDevice}>
                 <Text style={styles.addDeviceText}>{t(busy ? 'Un instant…' : '＋  Lier un appareil (TV, tablette, téléphone)')}</Text>
               </Pressable>
-              <ErrorText>{error}</ErrorText>
+              {pairCode ? null : <ErrorText>{error}</ErrorText>}
             </>
           ) : (
             <>
@@ -810,6 +912,8 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-1deg' }],
   },
   codeLabel: { ...font.semi, color: paper.ink, fontSize: 18 },
+  codeStatus: { alignItems: 'center', gap: space.xs },
+  codeNext: { color: paper.ink, textAlign: 'center' },
   code: { ...font.bold, color: paper.ink, fontSize: 54, letterSpacing: 8 },
   backdrop: { flex: 1, backgroundColor: 'rgba(45,49,66,0.45)' },
   sheet: {
