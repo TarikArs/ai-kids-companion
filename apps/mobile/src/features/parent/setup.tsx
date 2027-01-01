@@ -5,6 +5,7 @@ import { FocusPressable as Pressable } from '@/components/focus-pressable';
 import { LegalLinks } from '@/components/legal-page';
 
 import { Body, Button, Card, ErrorText, Field, Screen, Title } from '@/components/ui';
+import { GRADES } from '@/features/parent/home';
 import { supabase } from '@/lib/supabase';
 import { t } from '@/lib/i18n';
 import { LEGAL_VERSION } from '@/lib/legal';
@@ -15,11 +16,14 @@ import { TUTOR_NAME } from '@/lib/tutor';
 export function Setup({ onDone }: { onDone: () => void }) {
   const [family, setFamily] = useState('');
   const [child, setChild] = useState('');
+  /** Required: every explanation is made for this level. */
+  const [grade, setGrade] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState('');
 
   async function create() {
+    if (grade === null) return;
     setBusy(true);
     setError('');
     try {
@@ -31,7 +35,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
       if (e1) throw e1;
       const { data: household, error: e2 } = await supabase.from('households').select('id').order('created_at', { ascending: false }).limit(1).single();
       if (e2) throw e2;
-      const { error: e3 } = await supabase.from('children').insert({ household_id: household.id, name: child.trim() });
+      const { error: e3 } = await supabase.from('children').insert({ household_id: household.id, name: child.trim(), grade });
       if (e3) throw e3;
       onDone();
     } catch (e) {
@@ -44,10 +48,26 @@ export function Setup({ onDone }: { onDone: () => void }) {
   return (
     <Screen center>
       <Title>{t('Bienvenue')}</Title>
-      <Body muted>{t('Deux informations pour commencer.')}</Body>
+      <Body muted>{t('Trois informations pour commencer.')}</Body>
       <Card>
         <Field label={t('Nom de la famille')} value={family} onChangeText={setFamily} placeholder="Famille Salhi" />
         <Field label={t('Prénom de l’enfant')} value={child} onChangeText={setChild} />
+        <View style={styles.grades}>
+          <Text style={styles.gradesLabel}>{t('Classe')}</Text>
+          <View style={styles.gradeRow} accessibilityRole="radiogroup" accessibilityLabel={t('Classe')}>
+            {GRADES.map((g) => (
+              <Pressable
+                key={g.value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: grade === g.value }}
+                onPress={() => setGrade(g.value)}
+                style={[styles.grade, grade === g.value && styles.boxOn]}
+              >
+                <Text style={styles.gradeText}>{t(g.label)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
         <Body muted>
           {t(
             '{name} est une IA : elle peut mal lire une photo ou se tromper. Vérifie ses corrections : c’est une aide aux devoirs, elle ne remplace ni l’enseignant ni toi.',
@@ -63,13 +83,26 @@ export function Setup({ onDone }: { onDone: () => void }) {
         </Pressable>
         <LegalLinks center={false} />
         <ErrorText>{error}</ErrorText>
-        <Button label={t('Continuer')} onPress={create} loading={busy} disabled={!family.trim() || !child.trim() || !agreed} />
+        <Button label={t('Continuer')} onPress={create} loading={busy} disabled={!family.trim() || !child.trim() || grade === null || !agreed} />
       </Card>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  grades: { gap: 6 },
+  gradesLabel: { ...font.semi, color: paper.inkSoft, fontSize: 15 },
+  gradeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  grade: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: paper.ink,
+    backgroundColor: paper.card,
+    justifyContent: 'center',
+  },
+  gradeText: { ...font.semi, color: paper.ink, fontSize: 16 },
   agree: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   box: {
     width: 24,

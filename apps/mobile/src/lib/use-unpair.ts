@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import { log } from './log';
+import { forgetPhoto } from './photo';
 import { useAppStore } from './store';
 import { supabase } from './supabase';
 
@@ -8,6 +9,7 @@ import { supabase } from './supabase';
 export function useUnpair() {
   const reset = useAppStore((s) => s.reset);
   return async () => {
+    forgetPhoto();
     reset();
     router.replace('/');
     // Local sign-out: no server call, so it cannot hang or fail offline.

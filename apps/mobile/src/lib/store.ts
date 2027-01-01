@@ -13,6 +13,15 @@ export interface PairedDevice {
   viaParent?: boolean;
 }
 
+/** What was last read about the family (see lib/use-single-phone.ts). */
+export interface FamilySetup {
+  householdId: string;
+  solo: boolean;
+  voiceOn: boolean;
+  /** null = the devices could not be read. */
+  boardLinked: boolean | null;
+}
+
 interface AppStore {
   hydrated: boolean;
   /** What this device is used as. Chosen once on first launch. */
@@ -24,6 +33,8 @@ interface AppStore {
   /** Language of the app's own texts on this device ('system' = the device's language). */
   appLang: AppLangSetting;
   setAppLang: (lang: AppLangSetting) => void;
+  family: FamilySetup | null;
+  setFamily: (family: FamilySetup) => void;
   setMuted: (muted: boolean) => void;
   setRole: (role: AppRole | null) => void;
   setDevice: (device: PairedDevice | null) => void;
@@ -42,17 +53,19 @@ export const useAppStore = create<AppStore>()(
       muted: false,
       appLang: 'system',
       setAppLang: (appLang) => set({ appLang }),
+      family: null,
+      setFamily: (family) => set({ family }),
       setMuted: (muted) => set({ muted }),
       setRole: (role) => set({ role }),
       setDevice: (device) => set({ device }),
-      reset: () => set({ role: null, device: null }),
+      reset: () => set({ role: null, device: null, family: null }),
       reloadKey: 0,
       reload: () => set((s) => ({ reloadKey: s.reloadKey + 1 })),
     }),
     {
       name: 'kids-companion-app',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ role, device, muted, appLang }) => ({ role, device, muted, appLang }),
+      partialize: ({ role, device, muted, appLang, family }) => ({ role, device, muted, appLang, family }),
       onRehydrateStorage: () => () => useAppStore.setState({ hydrated: true }),
     },
   ),

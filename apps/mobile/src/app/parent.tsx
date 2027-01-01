@@ -7,6 +7,7 @@ import { Button, ErrorText, Screen } from '@/components/ui';
 import { ParentHome, type Household } from '@/features/parent/home';
 import { Setup } from '@/features/parent/setup';
 import { SignIn } from '@/features/parent/sign-in';
+import { forgetPhoto } from '@/lib/photo';
 import { useAppStore } from '@/lib/store';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/lib/theme';
@@ -58,6 +59,7 @@ export default function Parent() {
   }
 
   async function signOut() {
+    forgetPhoto();
     await supabase.auth.signOut();
   }
 

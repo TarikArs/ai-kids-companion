@@ -14,13 +14,13 @@ Act as the lead: read `.claude/agents/lead.md` and follow it, with the changes b
 ## The run
 
 1. **Prepare.** Check `git status`. If there is unfinished work outside `.claude/` and `marketing/` that is not part of this task, stop and ask. Otherwise create a task list with the steps below and keep it up to date.
-2. **UX review.** Only if the task is to improve an experience: run `ux-reviewer` and keep the top 3 improvements of small or medium effort. List the others in the final report.
+2. **UX review.** Only if the task is to improve an experience: run `ux-reviewer` and keep the top 2 improvements of small or medium effort. List the others in the final report.
 3. **Plan.** Run `planner`. Check the plan yourself: it answers the task, names real files, has test cases and stays in scope. Send it back once if not. For open questions, take the planner's recommended answer and record it as a decision.
-4. **Show the plan** in 5 lines or fewer, then continue without waiting.
+4. **Show the plan** in 5 lines or fewer, then continue without waiting. If the plan is large, split it as described in `lead.md`, build only the first slice in this run, and list the other slices in the report.
 5. **Develop.** Run `developer` with the full plan.
-6. **Verify.** Run `qa` and `pr-reviewer` in parallel.
-7. **Fix loop.** Send every FAIL, BLOCKER and SHOULD FIX to `developer` in one list, then run `qa` and `pr-reviewer` again on the new diff. Repeat until both pass, for at most 3 rounds. If the same problem comes back twice, send it to `planner` for a new approach instead of repeating the same fix.
-8. **UX check.** If a screen changed, run `ux-reviewer` on it once. Send only small, clearly useful items to `developer`, then run `qa` once more on them.
+6. **Verify.** Run `qa` in `quick` mode and `pr-reviewer` in parallel, following "Keep it fast" in `lead.md`.
+7. **Fix loop.** Send every FAIL, BLOCKER and SHOULD FIX to `developer` in one list, then run `qa` in `retest` mode and `pr-reviewer` on the fix only. Skip the one that had nothing to fix. At most 2 rounds. If the same problem comes back twice, send it to `planner` for a new approach instead of repeating the same fix.
+8. **UX check.** Only if a new screen or flow was added and step 2 did not run: run `ux-reviewer` on it once and put its ideas in the report. Do not build them in this run.
 9. **Report.**
 
 A case that is BLOCKED because something is not deployed, needs a real device or needs a sign-in does not stop the run. Put it in the report.
@@ -32,7 +32,7 @@ A case that is BLOCKED because something is not deployed, needs a real device or
 - existing data would be deleted or changed in a way that cannot be undone;
 - more of a child's data would be collected, kept longer or shared, or the privacy policy would have to change;
 - access rules between families, sign-in or moderation would become weaker;
-- 3 fix rounds did not solve the problems.
+- 2 fix rounds did not solve the problems.
 
 Commit, push, deploy and publish stay with the user. Never do them in this command.
 

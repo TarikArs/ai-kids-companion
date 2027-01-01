@@ -9,6 +9,7 @@ import { Body, Button, ErrorText, Screen, Title } from '@/components/ui';
 import { SignInBox } from '@/features/parent/sign-in';
 import { t } from '@/lib/i18n';
 import { font, paper } from '@/lib/paper-theme';
+import { forgetPhoto } from '@/lib/photo';
 import { functionError, supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/use-session';
 
@@ -27,6 +28,7 @@ export default function DeleteAccount() {
       setStep('confirm');
       return;
     }
+    forgetPhoto();
     await supabase.auth.signOut();
     setStep('done');
   }

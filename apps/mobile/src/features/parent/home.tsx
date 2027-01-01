@@ -5,6 +5,7 @@ import { Alert, AppState, Modal, Platform, ScrollView, StyleSheet, Text, TextInp
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { lockGate } from '@/components/parent-gate';
 import { FocusPressable as Pressable } from '@/components/focus-pressable';
 import { Icon } from '@/components/icons';
 import { Chunky, HandCaption, NotebookPage, PaperSwitch, Polaroid, Spiral, StickyTabs } from '@/components/paper';
@@ -14,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Button, ErrorText } from '@/components/ui';
 import { ReportSheet } from '@/components/report-sheet';
 import { useAppStore } from '@/lib/store';
+import { forgetPhoto } from '@/lib/photo';
 import { usePlan } from '@/lib/plan';
 import { functionError, supabase } from '@/lib/supabase';
 import { colors, radius, space } from '@/lib/theme';
@@ -30,7 +32,7 @@ export interface Household {
 
 type Child = Household['children'][number];
 
-const GRADES: { value: number; label: string }[] = [
+export const GRADES: { value: number; label: string }[] = [
   { value: 1, label: '1re année' },
   { value: 2, label: '2e année' },
   { value: 3, label: '3e année' },
@@ -92,6 +94,8 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [devices, setDevices] = useState<Device[]>([]);
+  /** The device list was read at least once: before, « no Board » is not known. */
+  const [devicesRead, setDevicesRead] = useState(false);
   const [pairCode, setPairCode] = useState<PairCode | null>(null);
   /** The code being created. Cancelled when the card it would replace is closed: it is not shown then. */
   const pairRequest = useRef<{ role: DeviceRole; cancelled: boolean } | null>(null);
@@ -190,6 +194,7 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
     }
     const list: Device[] = data ?? [];
     setDevices(list);
+    setDevicesRead(true);
     return list;
   }, [household.id]);
 
@@ -240,6 +245,7 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
 
   /** This phone becomes the Camera (and the Board too with « Un seul téléphone »). « Parent » on the Camera comes back here. */
   function startHomework() {
+    lockGate();
     setDevice({ id: `parent:${household.id}`, householdId: household.id, role: 'camera', viaParent: true });
     setRole('camera');
     router.replace('/camera');
@@ -320,6 +326,7 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
       setError(await functionError(e));
       return;
     }
+    forgetPhoto();
     await supabase.auth.signOut();
   }
 
@@ -399,7 +406,7 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
                     <Text style={styles.startTitle}>{t('Commencer les devoirs')}</Text>
                     <Text style={styles.startSub}>
                       {child ? t('Avec {name} · ', { name: child.name }) : ''}
-                      {t(soloOn ? 'ce téléphone fait tout' : 'ce téléphone devient la Caméra')}
+                      {t(soloOn || (devicesRead && !hasBoard) ? 'ce téléphone fait tout' : 'ce téléphone devient la Caméra')}
                     </Text>
                   </View>
                   <Text style={[styles.chevron, { color: paper.ink }]}>➜</Text>

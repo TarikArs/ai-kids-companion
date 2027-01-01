@@ -27,6 +27,9 @@ if (Platform.OS !== 'web') {
   });
 }
 
+/** The family used all of today's requests: nothing to try again before tomorrow. Show it with t(). */
+export const DAILY_LIMIT = 'Limite du jour atteinte : on continue demain.';
+
 /** Readable message from a failed supabase.functions.invoke call. */
 export async function functionError(error: unknown): Promise<string> {
   const context = (error as { context?: Response })?.context;
@@ -34,7 +37,7 @@ export async function functionError(error: unknown): Promise<string> {
     try {
       const body = await context.json();
       // the family's plan limit for today (supabase/functions/_shared/quota.ts): Silia already said it kindly
-      if (body?.error === 'daily_limit') return 'Limite du jour atteinte : on continue demain.';
+      if (body?.error === 'daily_limit') return DAILY_LIMIT;
       if (body?.error) return String(body.error);
     } catch {
       // not JSON

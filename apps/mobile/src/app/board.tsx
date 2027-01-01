@@ -16,21 +16,23 @@ import { BinderRings, DeskButton, Desk, GraphPaper, IndexTab, Ruler, Washi } fro
 import { Avatar, type AvatarMood, type AvatarReaction } from '@/features/board/avatar';
 import { PracticeBoard, type PracticeView } from '@/features/board/practice-board';
 import { TypingText } from '@/features/board/typing-text';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ReportSheet } from '@/components/report-sheet';
 import { ACTION_LABEL, exerciseName, requestHelp, sendTyped } from '@/lib/exercise';
 import { log } from '@/lib/log';
+import { sentPhoto } from '@/lib/photo';
 import { loadPhrases, pickPhrase } from '@/lib/phrases';
 import { findOpenSession, newTurn, onEvent, sendEvent, sessionChannel, type HomeworkSession } from '@/lib/session';
 import { isTV } from '@/lib/device-name';
 import { useAppStore } from '@/lib/store';
-import { functionError, supabase } from '@/lib/supabase';
+import { DAILY_LIMIT, functionError, supabase } from '@/lib/supabase';
 import { font, hardShadow, paper } from '@/lib/paper-theme';
 import { TUTOR_NAME } from '@/lib/tutor';
 import { useTalk } from '@/lib/use-talk';
 import { useRevokedWatch } from '@/lib/use-revoked';
 import { useUnpair } from '@/lib/use-unpair';
 import { onVoiceIssue, playVoice, stopVoice } from '@/lib/voice';
-import { applyFamilyLang, t } from '@/lib/i18n';
+import { applyFamilyLang, appVoiceLang, t } from '@/lib/i18n';
 
 interface Photo {
   id: string;
@@ -43,6 +45,13 @@ type Result = SessionEvents['exercise.result'];
 type ResultLine = Result['lines'][number];
 
 const GREETING = `Bonjour ! Je suis ${TUTOR_NAME}. Montre-moi ton cahier.`;
+/** The same greeting when no recorded phrase is loaded (words of _shared/language.ts). */
+const GREETINGS: Record<string, string> = {
+  fr: GREETING,
+  ar: 'السلام! أنا سيليا. ورّيني الكونّاش ديالك.',
+  fus: 'مرحبًا! أنا سيليا. أريني دفترك.',
+  en: 'Hello! I’m Silia. Show me your notebook.',
+};
 
 /** Shown at once when Lina presses « Silia, regarde » (before the AI answers). */
 const LOOKING: Record<string, string> = {
@@ -67,6 +76,35 @@ const NO_ANSWER: Record<string, string> = {
   fus: 'لم أستطع القراءة جيدًا. اضغطي مرة أخرى على «سيليا، انظري».',
   en: 'I couldn’t read it. Press “Silia, look” again.',
 };
+
+/** One phone: the photo could not be read, « Réessayer » is under her words (no « Silia, regarde » on this screen). */
+const PHOTO_FAILED: Record<string, string> = {
+  fr: 'Oups, je n’ai pas réussi à lire ta photo. On réessaie ?',
+  ar: 'أوبس، ما قدرتش نقرا التصويرة ديالك. نعاودو؟',
+  fus: 'عفوًا، لم أستطع قراءة صورتكِ. هل نعيد المحاولة؟',
+  en: 'Oops, I couldn’t read your photo. Shall we try again?',
+};
+
+/** One phone: sent again too many times, or read but the answer never came. */
+const PHOTO_AGAIN: Record<string, string> = {
+  fr: 'Je n’y arrive pas avec cette photo. Reviens à la caméra et prends une nouvelle photo.',
+  ar: 'ما قدرتش مع هاد التصويرة. رجعي للكاميرا وصوري عاوتاني.',
+  fus: 'لم أنجح مع هذه الصورة. ارجعي إلى الكاميرا والتقطي صورة جديدة.',
+  en: 'I can’t manage with this photo. Go back to the camera and take a new one.',
+};
+
+/** Today's photos are used up: same words as the server (_shared/quota.ts), for when its message did not arrive. */
+const PHOTO_LIMIT: Record<string, string> = {
+  fr: 'Waouh, on a regardé beaucoup de pages aujourd’hui ! J’ai besoin de me reposer les yeux. On continue demain ?',
+  ar: 'واو، شفنا بزاف ديال الصفحات اليوم! عينيا محتاجين يرتاحو. نكملو غدا؟',
+  fus: 'رائع، نظرنا إلى صفحات كثيرة اليوم! عيناي تحتاجان إلى الراحة. هل نكمل غدًا؟',
+  en: 'Wow, we looked at lots of pages today! My eyes need a rest. Shall we go on tomorrow?',
+};
+/** Time left for the server's own « daily limit » message before the one above is used. */
+const LIMIT_WAIT_MS = 3000;
+/** The photo was read: time left for the live message, then for the 10 s poll. */
+const LIVE_WAIT_MS = 1500;
+const POLL_WAIT_MS = 15_000;
 
 const CHOICE_STATUS: Record<ExerciseChoice['status'], string> = {
   done: 'Réponses écrites',
@@ -104,6 +142,7 @@ export default function Board() {
   const device = useAppStore((s) => s.device);
   const reload = useAppStore((s) => s.reload);
   const unpair = useUnpair();
+  const [askUnpair, setAskUnpair] = useState(false);
   // Removed by the parent: back to the first screen within a few seconds.
   useRevokedWatch();
   const { width, height } = useWindowDimensions();
@@ -131,6 +170,12 @@ export default function Board() {
   const [link, setLink] = useState('connexion…');
   /** The photo is being read: scan effect over it. */
   const [scanning, setScanning] = useState(false);
+  const scanningRef = useRef(false);
+  scanningRef.current = scanning;
+  /** One phone: the photo was not read, it can be sent again. */
+  const [photoRetry, setPhotoRetry] = useState(false);
+  /** How many times the photo was sent again from here. */
+  const [resends, setResends] = useState(0);
   const [busy, setBusy] = useState(false);
   /** Several exercises on the page: the choices, and the one Silia suggests. */
   const [choices, setChoices] = useState<ExerciseChoice[]>([]);
@@ -189,8 +234,10 @@ export default function Board() {
   const greetingShownRef = useRef(true);
   const startedRef = useRef(solo);
   const lastTextRef = useRef(GREETING);
-  const lastVoiceRef = useRef<{ language: string; audioUrl?: string; phrase?: string }>({ language: 'fr' });
+  const lastVoiceRef = useRef<{ language: string; audioUrl?: string; phrase?: string }>({ language: appVoiceLang() });
   const speakingRef = useRef(false);
+  /** She said something on this screen: her language is known. */
+  const spokeRef = useRef(false);
   /** Language chosen by the parent (null = auto: follow the exercise). */
   const forcedLangRef = useRef<string | null>(null);
   const photoIdRef = useRef<string | null>(null);
@@ -198,13 +245,25 @@ export default function Board() {
   const bootAtRef = useRef(new Date().toISOString());
   /** The request Silia is answering. */
   const turnRef = useRef<TurnRef | null>(null);
+  /** The last request Silia answered, and the last one reported as failed: a failure is said once, never over an answer. */
+  const answeredTurnRef = useRef<string | null>(null);
+  const failedTurnRef = useRef<string | null>(null);
+  /** The daily limit was said from here: the server's own message, late, would say it twice. */
+  const limitTurnRef = useRef<string | null>(null);
+  /** A second try the Board made by itself: its failure was already said. */
+  const quietTurnRef = useRef<string | null>(null);
+  /** The photo was read, its answer is on its way. */
+  const deliveryRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const limitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const photoFailedRef = useRef<(turnId: string | undefined, error?: string) => void>(() => undefined);
   /** Pending « Silia, regarde » sent to the Camera, with its 2 s fallback timer. */
   const lookRef = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const checkBoardPhotoRef = useRef<(why: string) => void>(() => undefined);
   const speakRef = useRef<(text: string, opts?: { language?: string }) => void>(() => undefined);
   const channelRef = useRef<RealtimeChannel | null>(null);
 
-  const lang = () => forcedLangRef.current ?? lastVoiceRef.current.language ?? 'fr';
+  /** The parent's choice, else the last language she spoke, else (nothing said yet) the app's. */
+  const lang = () => forcedLangRef.current ?? lastVoiceRef.current.language;
 
   // Solo: sideways while this screen is open; the photo just taken is shown at once with the scan.
   useEffect(() => {
@@ -234,6 +293,10 @@ export default function Board() {
       if (d && sessionIdRef.current) {
         void supabase.from('feedback_signals').insert({ household_id: d.householdId, session_id: sessionIdRef.current, kind: 'timeout', data: { solo } });
       }
+      const sent = solo && params.photo ? sentPhoto(params.photo) : null;
+      // Still being sent, or read and the answer on its way: the result says what to do (see below).
+      if (sent?.pending || deliveryRef.current) return;
+      if (solo && scanningRef.current) return photoFailedRef.current(turnRef.current?.id);
       setScanning(false);
       setBusy(false);
       workingRef.current = false;
@@ -252,6 +315,7 @@ export default function Board() {
     lastTextRef.current = text;
     lastVoiceRef.current = { language: opts.language ?? 'fr', audioUrl: opts.audioUrl, phrase: opts.phrase };
     if (!startedRef.current || !text) return;
+    spokeRef.current = true;
     setMood('speaking');
     speakingRef.current = true;
     const done = () => {
@@ -270,12 +334,12 @@ export default function Board() {
 
   /** Says a familiar phrase of this kind in the current language (no server call). */
   const sayFamiliar = useCallback(
-    (kind: 'greeting' | 'pause' | 'resume' | 'end' | 'nudge', fallback: string) => {
+    (kind: 'greeting' | 'pause' | 'resume' | 'end' | 'nudge', fallback: string, fallbackLang = 'fr') => {
       const p = pickPhrase(kind, forcedLangRef.current ?? lastVoiceRef.current.language);
       const text = p?.text ?? fallback;
       setBubble(text);
-      setBubbleLang(p?.lang ?? 'fr');
-      speak(text, { language: p?.lang ?? 'fr', phrase: p?.audio_path });
+      setBubbleLang(p?.lang ?? fallbackLang);
+      speak(text, { language: p?.lang ?? fallbackLang, phrase: p?.audio_path });
     },
     [speak],
   );
@@ -291,7 +355,7 @@ export default function Board() {
       nudgesRef.current += 1;
       lastNudgeRef.current = now;
       setReaction({ type: 'nudge', at: now });
-      sayFamiliar('nudge', t('Tu es là ? Je t’attends.'));
+      sayFamiliar('nudge', t('Tu es là ? Je t’attends.'), appVoiceLang());
     }, 5000);
     return () => clearInterval(timer);
   }, [sayFamiliar]);
@@ -307,9 +371,11 @@ export default function Board() {
     }
     log('board', `photo ${snap.id} ${signed ? 'loaded' : 'NOT loaded'}`);
     if (!signed) {
-      setLink(`photo : ${error?.message ?? 'erreur'}`);
+      log('board', 'photo file missing', error?.message);
+      setLink(t('La photo ne s’affiche pas.'));
       return;
     }
+    setLink((cur) => (cur === t('La photo ne s’affiche pas.') ? 'en direct' : cur));
     photoIdRef.current = snap.id;
     setPhoto({ id: snap.id, uri: signed.signedUrl, width: snap.width ?? 1280, height: snap.height ?? 960 });
   }, []);
@@ -320,10 +386,121 @@ export default function Board() {
     void loadPhoto(params.photo);
     setScanning(true);
     setBubble(LOOKING[lang()] ?? LOOKING.fr);
+    setBubbleLang(lang());
     greetingShownRef.current = false;
     setMood('thinking');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [solo, params.photo, loadPhoto]);
+
+  // Solo: the Camera left before the server answered, so this screen waits for the result and says when it failed.
+  useEffect(() => {
+    const sent = solo && params.photo ? sentPhoto(params.photo) : null;
+    if (!sent) return;
+    let left = false;
+    const turn = sent.turn;
+    turnRef.current = turn;
+    void sent.result.then(({ error, choices: found, uploadFailed }) => {
+      if (left) return;
+      if (error) return photoFailedRef.current(turn.id, error);
+      if (uploadFailed) {
+        setLink(t('La photo ne s’affiche pas.'));
+        setPhotoRetry(sent.canResend()); // only the file is sent again
+      } else if (photoIdRef.current !== sent.snapshotId) void loadPhoto(sent.snapshotId);
+      if (sent.seen) return;
+      deliveryRef.current = setTimeout(() => {
+        setScanning(false);
+        if (found?.length) {
+          deliveredRef.current();
+          setBusy(false);
+          workingRef.current = false;
+          setMood('idle');
+          setChoices(found);
+          setPickOpen(true);
+          const text = t('Lequel on commence ?');
+          setBubble(text);
+          setBubbleLang(appVoiceLang());
+          lastTextRef.current = text; // « Répéter »
+          lastVoiceRef.current = { language: appVoiceLang() };
+          return;
+        }
+        // « Je réfléchis… » until the poll finds the answer
+        deliveryRef.current = setTimeout(() => {
+          deliveryRef.current = undefined;
+          photoFailedRef.current(turn.id);
+        }, POLL_WAIT_MS);
+      }, LIVE_WAIT_MS);
+    });
+    return () => {
+      left = true;
+      clearTimeout(deliveryRef.current);
+      deliveryRef.current = undefined;
+    };
+  }, [solo, params.photo, resends, loadPhoto]);
+  useEffect(() => () => clearTimeout(limitTimerRef.current), []);
+
+  /** Something about the photo was shown: nothing more to wait for, here or on the Camera. */
+  const deliveredRef = useRef<() => void>(() => undefined);
+  deliveredRef.current = () => {
+    clearTimeout(deliveryRef.current);
+    deliveryRef.current = undefined;
+    const sent = solo && params.photo ? sentPhoto(params.photo) : null;
+    if (sent) sent.seen = true;
+  };
+
+  /** The photo was not read: Silia says so. `error`: the server's answer, when there is one. */
+  function photoFailed(turnId: string | undefined, error?: string) {
+    if (turnId && turnId === answeredTurnRef.current) return;
+    const limit = error === DAILY_LIMIT;
+    const tell = () => {
+      // answered meanwhile, or she already asked something else
+      if (turnId && (turnId === answeredTurnRef.current || (turnRef.current && turnRef.current.id !== turnId))) return;
+      setScanning(false);
+      setBusy(false);
+      workingRef.current = false;
+      if (turnId && turnId === failedTurnRef.current) return setMood((m) => (m === 'thinking' ? 'idle' : m));
+      setMood('idle');
+      deliveredRef.current();
+      failedTurnRef.current = turnId ?? null;
+      if (limit) limitTurnRef.current = turnId ?? null;
+      greetingShownRef.current = false;
+      const retry = solo && !limit && !!params.photo && !!sentPhoto(params.photo)?.canResend();
+      const l = lang();
+      const words = limit ? PHOTO_LIMIT : retry ? PHOTO_FAILED : solo ? PHOTO_AGAIN : NO_ANSWER;
+      const text = words[l] ?? words.fr;
+      setBubble(text);
+      setBubbleLang(l);
+      setPhotoRetry(retry);
+      if (limit || !turnId || turnId !== quietTurnRef.current) speakRef.current(text, { language: l });
+    };
+    clearTimeout(limitTimerRef.current);
+    if (limit) limitTimerRef.current = setTimeout(tell, LIMIT_WAIT_MS);
+    else tell();
+  }
+  photoFailedRef.current = photoFailed;
+
+  /** Solo, « Réessayer »: the same photo again, no need to go back to the Camera. */
+  function resendPhoto() {
+    const sent = params.photo ? sentPhoto(params.photo) : null;
+    if (!sent || workingRef.current) return;
+    if (!sent.resend()) return;
+    if (sent.isRead()) {
+      // Only the file is missing: Silia's words stay on screen.
+      setPhotoRetry(false);
+      setResends((n) => n + 1);
+      return;
+    }
+    workingRef.current = true;
+    markActivity();
+    stopVoice();
+    speakingRef.current = false;
+    setPhotoRetry(false);
+    setScanning(true);
+    setBubble(LOOKING[lang()] ?? LOOKING.fr);
+    setBubbleLang(lang());
+    setMood('thinking');
+    setResends((n) => n + 1);
+    if (!photo) void loadPhoto(sent.snapshotId);
+  }
 
   // Follow the household's open session (a new one starts when the Camera taps "Commencer"), and the parent's settings.
   useEffect(() => {
@@ -370,11 +547,15 @@ export default function Board() {
           .limit(1)
           .maybeSingle();
         if (latest && latest.id !== photoIdRef.current) loadPhoto(latest.id);
-        const { data: msg } = await supabase
+        // Solo: what Silia said before this photo was already said on the Camera, never twice.
+        const since = solo && params.photo ? sentPhoto(params.photo)?.takenAt : undefined;
+        let messages = supabase
           .from('tutor_messages')
           .select('id, kind, text, language, annotations, created_at')
           .eq('session_id', open.id)
-          .neq('kind', 'system')
+          .neq('kind', 'system');
+        if (since) messages = messages.gt('created_at', since);
+        const { data: msg } = await messages
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -389,7 +570,7 @@ export default function Board() {
       }
     }, 10_000);
     return () => clearInterval(id);
-  }, [device, loadPhoto]);
+  }, [device, loadPhoto, solo, params.photo]);
 
   // Join the session channel and react to the Camera and the tutor.
   const sessionId = session?.id;
@@ -494,6 +675,8 @@ export default function Board() {
         greetingShownRef.current = false;
         setScanning(false);
         setBusy(false);
+        setPhotoRetry(false);
+        deliveredRef.current();
         workingRef.current = false;
         if (p.snapshot_id && p.snapshot_id !== photoIdRef.current) await loadPhoto(p.snapshot_id);
         // Silia marks the sheet (ticks, circles): show the photo, the practice exercise stays one tap away.
@@ -517,6 +700,12 @@ export default function Board() {
         if (!p.text) {
           // "stop thinking" of an older request must not stop the current one
           if (sameTurn(p.turn) && !speakingRef.current) {
+            // while a photo is read, no words = the server could not read it: never go silent
+            if (scanningRef.current) {
+              // solo: the result of the photo says it, once a retry is possible
+              if (solo && params.photo && sentPhoto(params.photo)) return;
+              return photoFailedRef.current(p.turn?.id);
+            }
             setScanning(false);
             setBusy(false);
             workingRef.current = false;
@@ -524,7 +713,11 @@ export default function Board() {
           }
           return;
         }
-        if (p.turn) turnRef.current = p.turn;
+        if (p.turn && p.kind === 'system' && p.turn.id === limitTurnRef.current) return; // the daily limit, already said
+        if (p.turn) {
+          turnRef.current = p.turn;
+          answeredTurnRef.current = p.turn.id;
+        }
         await playSay(p);
       });
       showMessageRef.current = (p) => void playSay(p);
@@ -539,6 +732,9 @@ export default function Board() {
         if (p.practice && p.mode === 'verdict' && p.lines.every((l) => l.status === 'right')) setPractice(null);
       });
       onEvent(ch, 'tutor.ask_exercise', async (p) => {
+        if (p.turn) answeredTurnRef.current = p.turn.id;
+        setPhotoRetry(false);
+        deliveredRef.current();
         greetingShownRef.current = false;
         setScanning(false);
         setBusy(false);
@@ -614,7 +810,7 @@ export default function Board() {
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    return last?.language ?? lastVoiceRef.current.language ?? 'fr';
+    return last?.language ?? lastVoiceRef.current.language;
   }, [device]);
 
   const showGreeting = (l: string) => {
@@ -638,8 +834,19 @@ export default function Board() {
   // Familiar phrases (Bravo…) + the language, loaded at start; the greeting is shown in that language.
   useEffect(() => {
     let cancelled = false;
-    Promise.all([loadPhrases().catch(() => 0), loadLanguage().catch(() => 'fr')]).then(([, l]) => {
-      if (cancelled || startedRef.current) return;
+    const language = loadLanguage().catch(() => lang());
+    // Solo: this screen starts at once, for each photo. The parent's choice, or the last language she spoke, arrives a
+    // moment later, for what is said next and for « Je regarde… », already shown.
+    void language.then((l) => {
+      if (cancelled || !solo || spokeRef.current) return;
+      lastVoiceRef.current = { language: l };
+      if (!scanningRef.current) return;
+      setBubble(LOOKING[l] ?? LOOKING.fr);
+      setBubbleLang(l);
+    });
+    Promise.all([loadPhrases().catch(() => 0), language]).then(([, l]) => {
+      if (cancelled) return;
+      if (startedRef.current) return;
       lastVoiceRef.current = { language: l };
       showGreeting(l);
     });
@@ -697,13 +904,13 @@ export default function Board() {
       return;
     }
     log('board', `regarde: ${why} -> reading the Board photo ${snapshotId}`);
-    const { error } = await supabase.functions.invoke('analyze-snapshot', { body: { snapshot_id: snapshotId, turn: turnRef.current ?? newTurn() } });
-    if (error) {
-      setBusy(false);
-      workingRef.current = false;
-      setMood('idle');
-      setLink(`regarde : ${await functionError(error)}`);
-    }
+    // Its own request: after a failed photo from the Camera, the Board must wait for this one, and not say it twice.
+    const again = !!turnRef.current && turnRef.current.id === failedTurnRef.current;
+    const turn = newTurn();
+    turnRef.current = turn;
+    quietTurnRef.current = again ? turn.id : null;
+    const { error } = await supabase.functions.invoke('analyze-snapshot', { body: { snapshot_id: snapshotId, turn } });
+    if (error) photoFailedRef.current(turn.id, await functionError(error));
   }
   checkBoardPhotoRef.current = (why) => void checkBoardPhoto(why);
 
@@ -757,7 +964,8 @@ export default function Board() {
   function start() {
     startedRef.current = true;
     setStarted(true);
-    sayFamiliar('greeting', GREETING);
+    const l = lang();
+    sayFamiliar('greeting', GREETINGS[l] ?? GREETING, GREETINGS[l] ? l : 'fr');
   }
 
   // The active exercise stays framed on its photo while nothing else is drawn.
@@ -777,7 +985,7 @@ export default function Board() {
   const chalkNumber = choices.length ? null : result ? (result.label ?? String(result.exercise_index)) : focus ? exerciseName(focus) : null;
   const chalkTitle = choices.length
     ? t('Je vois {n} exercices', { n: choices.length })
-    : (result?.title ?? focus?.title ?? t('Quand tu as fini, appuie sur « {name}, regarde »', { name: TUTOR_NAME }));
+    : (result?.title ?? focus?.title ?? (solo ? t('Voici ta page') : t('Quand tu as fini, appuie sur « {name}, regarde »', { name: TUTOR_NAME })));
   const chalkInstr = choices.length ? t('Lequel on commence ?') : result?.instr;
 
   // « Parler » on the Board itself (TV with a microphone, tablet, one phone): same path as the Camera's button.
@@ -997,7 +1205,7 @@ export default function Board() {
             </View>
           ) : null}
           {/* Only problems are shown (connection lost, voice or photo error); nothing while all is fine. */}
-          {session && link !== 'en direct' && link !== 'connexion…' ? (
+          {session && link !== 'en direct' && link !== 'connexion…' && (photo || link !== t('La photo ne s’affiche pas.')) ? (
             <Text style={styles.problem} numberOfLines={1}>
               {link}
             </Text>
@@ -1026,7 +1234,7 @@ export default function Board() {
                 <DeskButton icon="expand" label={t('Plein écran')} onPress={() => (globalThis as any).document?.documentElement?.requestFullscreen?.()} />
               ) : null}
               <DeskButton icon="refresh" label={t('Recharger')} onPress={reload} />
-              <DeskButton icon="unlink" label={t('Délier')} onPress={unpair} />
+              <DeskButton icon="unlink" label={t('Délier')} onPress={() => setAskUnpair(true)} />
             </View>
           )}
         </View>
@@ -1089,6 +1297,7 @@ export default function Board() {
                     ) : (
                       <View style={styles.emptyPhoto}>
                         <Icon name="camera" size={compact ? 32 : 48} color={paper.inkFaint} />
+                        {link === t('La photo ne s’affiche pas.') ? <Text style={styles.photoMissing}>{link}</Text> : null}
                       </View>
                     )}
                     {practice ? (
@@ -1124,7 +1333,7 @@ export default function Board() {
                 <View style={[styles.speech, compact && styles.speechCompact]}>
                   <Washi color="#FFB4A2" width={compact ? 54 : 80} tilt={4} style={styles.speechTape} />
                   {/* report what Silia said (wrong or not suitable for a child) */}
-                  {started && !working && bubble !== GREETING ? (
+                  {started && !working && !Object.values(GREETINGS).includes(bubble) ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={t('Signaler ce message')}
@@ -1156,6 +1365,11 @@ export default function Board() {
 
                 <View style={styles.teacherRow}>
                   <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.teacherCol} keyboardShouldPersistTaps="handled">
+                    {photoRetry ? (
+                      <View style={styles.actions}>
+                        <ChunkyButton label={t('Réessayer')} icon="refresh" size={compact ? 'sm' : 'md'} disabled={working} onPress={resendPhoto} />
+                      </View>
+                    ) : null}
                     {side ? headerEl : null}
                     {/* what to do next with this exercise */}
                     {focus && !choices.length ? (
@@ -1260,6 +1474,19 @@ export default function Board() {
         </Modal>
       ) : null}
 
+      {/* Asks first: linking again needs a parent. « Annuler » has the focus (TV remote). */}
+      <ConfirmDialog
+        visible={askUnpair}
+        title={t('Délier cet appareil\u00a0?')}
+        message={t('Pour le relier, un parent devra créer un nouveau code.')}
+        confirmLabel={t('Délier')}
+        icon="unlink"
+        onCancel={() => setAskUnpair(false)}
+        onConfirm={() => {
+          setAskUnpair(false);
+          void unpair();
+        }}
+      />
       <ReportSheet
         visible={reportOpen}
         onClose={() => setReportOpen(false)}
@@ -1474,6 +1701,7 @@ const styles = StyleSheet.create({
   bigClose: { position: 'absolute', top: 18, right: 18 },
   photoTape: { position: 'absolute', top: -10, right: 30, zIndex: 3 },
   rotateSpot: { position: 'absolute', right: -10, bottom: -10, zIndex: 3 },
+  photoMissing: { ...font.semi, color: paper.inkSoft, fontSize: 16, textAlign: 'center', marginTop: 8 },
   emptyPhoto: {
     flex: 1,
     alignSelf: 'stretch',

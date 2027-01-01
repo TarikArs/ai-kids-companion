@@ -1,6 +1,6 @@
 // Parental gate (Google Play Families): the parent area and links out of the app (the store) open only after a
 // question a young child cannot answer. Signing in with the parent's password counts too. Passed once, it stays
-// open for 15 minutes on this device.
+// open for 15 minutes on this device, or until the homework starts.
 import { useMemo, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 
@@ -15,6 +15,10 @@ export const gatePassed = () => Date.now() - passedAt < OPEN_MS;
 /** The parent just signed in (password or Google): no question needed. */
 export const markGatePassed = () => {
   passedAt = Date.now();
+};
+/** The homework starts, the phone goes to the child: the next visit asks again. */
+export const lockGate = () => {
+  passedAt = 0;
 };
 
 function question() {
