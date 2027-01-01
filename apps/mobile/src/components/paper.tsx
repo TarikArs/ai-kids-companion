@@ -116,6 +116,7 @@ export function Chunky({
   style,
   accessibilityLabel,
   accessibilityRole = 'button',
+  preferFocus = false,
 }: {
   children: ReactNode;
   onPress?: () => void;
@@ -126,6 +127,8 @@ export function Chunky({
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   accessibilityRole?: 'button' | 'tab' | 'radio' | 'switch';
+  /** Takes the focus when it becomes true (TV remote, keyboard). */
+  preferFocus?: boolean;
 }) {
   const [hover, setHover] = useState(false);
   return (
@@ -134,6 +137,7 @@ export function Chunky({
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       disabled={disabled}
+      preferFocus={preferFocus}
       hitSlop={6}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
@@ -163,6 +167,7 @@ export function ChunkyButton({
   size = 'lg',
   loading = false,
   disabled = false,
+  preferFocus = false,
   style,
 }: {
   label: string;
@@ -172,11 +177,12 @@ export function ChunkyButton({
   size?: 'lg' | 'md' | 'sm';
   loading?: boolean;
   disabled?: boolean;
+  preferFocus?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const h = size === 'lg' ? 60 : size === 'md' ? 50 : 40;
   return (
-    <Chunky onPress={onPress} color={color} disabled={disabled || loading} depth={size === 'sm' ? 3 : 5} style={[{ minHeight: h, paddingHorizontal: size === 'sm' ? 14 : 22 }, styles.row, style]}>
+    <Chunky onPress={onPress} color={color} disabled={disabled || loading} preferFocus={preferFocus} depth={size === 'sm' ? 3 : 5} style={[{ minHeight: h, paddingHorizontal: size === 'sm' ? 14 : 22 }, styles.row, style]}>
       {loading ? (
         <ActivityIndicator color={paper.ink} />
       ) : (

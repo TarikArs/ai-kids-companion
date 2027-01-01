@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FocusPressable as Pressable } from '@/components/focus-pressable';
 import { Icon } from '@/components/icons';
 import { Chunky, HandCaption, NotebookPage, PaperSwitch, Polaroid, Spiral, StickyTabs } from '@/components/paper';
@@ -106,6 +107,7 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
   const { plan } = usePlan(household.id);
   /** « Signaler ce bilan ». */
   const [reportSheet, setReportSheet] = useState(false);
+  const [askOut, setAskOut] = useState(false);
   /** What the moderation check stopped this week (something the child said, or Silia was about to say). */
   const [alerts, setAlerts] = useState<{ created_at: string; kind: string; message: string }[]>([]);
   useEffect(() => {
@@ -571,7 +573,7 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
                     sub={t('Aujourd’hui : {p} photos · {a} messages vocaux · {q} demandes', { p: count('photo'), a: count('audio'), q: count('prompt') })}
                   />
                 ) : null}
-                <Row first={!email && !plan} title={t('Se déconnecter')} danger onPress={onSignOut} />
+                <Row first={!email && !plan} title={t('Se déconnecter')} danger onPress={() => setAskOut(true)} />
               </View>
               <View style={styles.group}>
                 <Row first icon="📄" title={t('Conditions d’utilisation')} onPress={() => router.push('/terms')} />
@@ -684,6 +686,19 @@ export function ParentHome({ household, onSignOut, onChanged }: { household: Hou
         message={report?.summary.parent_text ?? ''}
         householdId={household.id}
         source="parent"
+      />
+      {/* Asks first: a single tap must not sign the parent out. */}
+      <ConfirmDialog
+        visible={askOut}
+        title={t('Se déconnecter\u00a0?')}
+        message={t('Il faudra ton e-mail et ton mot de passe pour te reconnecter.')}
+        confirmLabel={t('Se déconnecter')}
+        icon="logout"
+        onCancel={() => setAskOut(false)}
+        onConfirm={() => {
+          setAskOut(false);
+          onSignOut();
+        }}
       />
     </SafeAreaView>
   );

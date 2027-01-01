@@ -2,7 +2,7 @@ import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 
 // Simple stroke icons (24x24) drawn with react-native-svg: no extra package.
 
-export type IconName = 'mic' | 'stop' | 'pause' | 'play' | 'flag' | 'unlink' | 'info' | 'home' | 'keyboard' | 'send' | 'eye' | 'copy' | 'speaker' | 'expand' | 'refresh' | 'check' | 'camera' | 'gear' | 'key' | 'list';
+export type IconName = 'mic' | 'stop' | 'pause' | 'play' | 'flag' | 'unlink' | 'info' | 'home' | 'keyboard' | 'send' | 'eye' | 'copy' | 'speaker' | 'expand' | 'refresh' | 'check' | 'camera' | 'gear' | 'key' | 'list' | 'logout';
 
 export function Icon({ name, size = 28, color = '#FFFFFF' }: { name: IconName; size?: number; color?: string }) {
   const p = { stroke: color, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
@@ -67,6 +67,13 @@ export function Icon({ name, size = 28, color = '#FFFFFF' }: { name: IconName; s
           <Circle cx={4.5} cy={6} r={1.2} fill={color} />
           <Circle cx={4.5} cy={12} r={1.2} fill={color} />
           <Circle cx={4.5} cy={18} r={1.2} fill={color} />
+        </>
+      ) : null}
+      {name === 'logout' ? (
+        <>
+          <Path d="M10 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" {...p} />
+          <Path d="M16 16.5l4.5-4.5L16 7.5" {...p} />
+          <Line x1={20.5} y1={12} x2={9.5} y2={12} {...p} />
         </>
       ) : null}
       {name === 'copy' ? (
